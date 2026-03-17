@@ -1,0 +1,85 @@
+{
+  "name": "@duydpdev/logger",
+  "version": "2.1.5",
+  "description": "Logger library for server applications",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "prettier": "prettier .",
+    "prettier:fix": "prettier --write .",
+    "release": "semantic-release",
+    "prepare": "husky"
+  },
+  "repository": {
+    "type": "git",
+    "url": "dddd"
+  },
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "author": "aaa",
+  "keywords": [
+    "rabbitmq",
+    "typescript",
+    "nodejs",
+    "nestjs"
+  ],
+  "license": "MIT",
+  "bugs": {
+    "url": "http://asdasd"
+  },
+  "homepage": "d",
+  "peerDependencies": {
+    "reflect-metadata": ">=0.1.13"
+  },
+  "dependencies": {
+    "axios": "^1.2.1",
+    "dayjs": "^1.10.7",
+    "rxjs": "^7.5.5"
+  },
+  "devDependencies": {
+    "@commitlint/types": "^20.4.3",
+    "@eslint/js": "^10.0.1",
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "*",
+    "@semantic-release/npm": "*",
+    "@types/node": "^20.0.0",
+    "@typescript-eslint/parser": "^8.56.1",
+    "@vitest/coverage-v8": "^4.0.18",
+    "commitlint": "^20.4.3",
+    "eslint": "^10.0.2",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-import-x": "^4.16.1",
+    "eslint-plugin-prettier": "^5.5.5",
+    "globals": "^17.4.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.3.2",
+    "prettier": "^3.8.1",
+    "rxjs-marbles": "^7.0.1",
+    "semantic-release": "^25.0.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1",
+    "vite": "^7.3.1",
+    "vite-plugin-dts": "^4.5.4",
+    "vitest": "^4.0.18"
+  },
+  "packageManager": "yarn@4.10.3"
+}

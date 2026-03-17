@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn *)",
+      "Bash(npx jest *)",
+      "Bash(git *)"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/**/*
+coverage/**/*
+dist/**/*
+
+.*
+
+*.env
+*.png
+*.sql
+*.zip
+*.txt
+*.log
+*.plantuml
+*.rest
+
+*.config.js
