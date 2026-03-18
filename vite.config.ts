@@ -13,7 +13,7 @@ export default defineConfig({
     sourcemap: true,
     copyPublicDir: false,
     rollupOptions: {
-      external: ["axios", "pino", "pino-pretty", "rxjs", "path", "node:path", "reflect-metadata"],
+      external: ["axios", "pino", "rxjs", "path", "node:path", "reflect-metadata"],
       output: { preserveModules: false },
     },
   },
