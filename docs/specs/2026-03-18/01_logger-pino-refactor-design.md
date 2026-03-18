@@ -85,9 +85,7 @@ export class CommonLoggerService {
       messageLevel: level.charAt(0).toUpperCase() + level.slice(1),
       ...this.getFileLine(options),
       params: this.maskingSessionService.getMasking(params),
-      userId: params.rid
-        ? this.requestInformationService.get(params.rid).userId
-        : undefined,
+      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
     };
     this.pinoLogger[level](logParams, msg);
   }
@@ -118,7 +116,9 @@ export class CommonLoggerService {
     this._emit("trace", msg, params, options);
   }
 
-  public get log() { return this.info; }
+  public get log() {
+    return this.info;
+  }
 
   // getFileLine — dev only, skip Error().stack in production
   public getFileLine(options: LogOptions = {}): { filename?: string; line?: number } {
@@ -127,7 +127,11 @@ export class CommonLoggerService {
       const splitCount = (options.functionDepth ?? 0) + 4; // +4 accounts for: Error / getFileLine / _emit / publicMethod
       const stack = new Error().stack;
       const component = stack
-        ? stack.split(/\n +at /)[splitCount].trim().split(/\s/)[1].replaceAll(/\(|\)/g, "")
+        ? stack
+            .split(/\n +at /)
+            [splitCount].trim()
+            .split(/\s/)[1]
+            .replaceAll(/\(|\)/g, "")
         : "";
       return {
         filename: component.replace(process.cwd(), "").substring(1).split(":")[0],
@@ -157,10 +161,7 @@ export class CommonLoggerService {
   }
 }
 
-export const commonLogger = new CommonLoggerService(
-  new RequestInformationService(),
-  new MaskingSessionService(),
-);
+export const commonLogger = new CommonLoggerService(new RequestInformationService(), new MaskingSessionService());
 ```
 
 ### Key design decisions
@@ -208,7 +209,7 @@ Note: `HelperFunctions` class may be emptied after removing `getLogLevel()`. If 
 ### HttpClientLoggerService example
 
 - `module` → `private readonly module = "http-client"`
-- `const processingTime = \`${endTime - startTime}ms\`` → `calcProcessingTime(startTime, endTime)`
+- `const processingTime = \`${endTime - startTime}ms\``→`calcProcessingTime(startTime, endTime)`
 - `this.logger.cutOffString(JSON.stringify(data))` → **giữ nguyên** (serializer không cover nested `body`)
 
 ### HttpInterceptorLoggerService
@@ -231,12 +232,12 @@ export interface LogOptions {
 export interface BaseLogParams {
   rid?: Rid;
   sid?: number;
-  module?: string;       // optional — CommonLoggerService có thể nhận params rỗng
+  module?: string; // optional — CommonLoggerService có thể nhận params rỗng
   [key: string]: unknown; // allow extra fields từ specialized loggers
 }
 
 export interface ClientLogParams extends BaseLogParams {
-  module: string;         // required cho specialized loggers
+  module: string; // required cho specialized loggers
   method: string;
   url?: string;
   body?: string;
@@ -277,15 +278,22 @@ Changed from `params: any[]` to `params: string[]`. This reflects the actual usa
 
 ### Dependencies
 
-| Add | Remove |
-|---|---|
-| `pino` (dependencies) | `dayjs` (dependencies) |
-| `pino-pretty` (devDependencies) | |
+| Add                             | Remove                 |
+| ------------------------------- | ---------------------- |
+| `pino` (dependencies)           | `dayjs` (dependencies) |
+| `pino-pretty` (devDependencies) |                        |
 
 ### Output — Production (JSON)
 
 ```json
-{"level":"info","time":"2026-03-18T10:00:00.000+07:00","messageLevel":"Info","params":{"rid":1,"sid":2,"module":"http-client","method":"GET","url":"/api/users","body":"{\"name\":\"John\"}"},"userId":"u123","msg":"Send GET /api/users"}
+{
+  "level": "info",
+  "time": "2026-03-18T10:00:00.000+07:00",
+  "messageLevel": "Info",
+  "params": { "rid": 1, "sid": 2, "module": "http-client", "method": "GET", "url": "/api/users", "body": "{\"name\":\"John\"}" },
+  "userId": "u123",
+  "msg": "Send GET /api/users"
+}
 ```
 
 ### Output — Dev (pino-pretty)
@@ -320,18 +328,18 @@ Changed from `params: any[]` to `params: string[]`. This reflects the actual usa
 
 This is a **major version bump** (semver). Breaking changes:
 
-| Change | Before | After | Migration |
-|---|---|---|---|
-| `writer` property removed | `commonLogger.writer` | `commonLogger.pinoLogger` | Replace `writer` → `pinoLogger` |
-| `ICommonWriter` removed | `import { ICommonWriter }` | N/A | Use `pino.Logger` type directly |
-| `ILogLevel` removed | `import { ILogLevel }` | N/A | Remove import |
-| `dateFormat` export removed | `import { dateFormat }` | N/A | Use pino timestamp config |
-| `logLevel` export removed | `import { logLevel }` | N/A | Use `process.env.LOG_LEVEL` directly |
-| Output format changed | String format | JSON (production) | Update log parsers/Grok rules |
-| `getFileLine()` signature | `getFileLine(depth: number)` | `getFileLine(options: LogOptions)` | Wrap: `getFileLine({ functionDepth: depth })` |
-| `setLoggerMasking()` param | `any[]` | `string[]` | Ensure array contains strings |
-| `HelperFunctions` class removed | `import { HelperFunctions }` | N/A | Use `calcProcessingTime()` standalone function |
-| `error()` stackTrace location | `logParams.stackTrace` (top-level) | `logParams.params.stackTrace` (nested) | Update log parsers if filtering on `stackTrace` |
+| Change                          | Before                             | After                                  | Migration                                       |
+| ------------------------------- | ---------------------------------- | -------------------------------------- | ----------------------------------------------- |
+| `writer` property removed       | `commonLogger.writer`              | `commonLogger.pinoLogger`              | Replace `writer` → `pinoLogger`                 |
+| `ICommonWriter` removed         | `import { ICommonWriter }`         | N/A                                    | Use `pino.Logger` type directly                 |
+| `ILogLevel` removed             | `import { ILogLevel }`             | N/A                                    | Remove import                                   |
+| `dateFormat` export removed     | `import { dateFormat }`            | N/A                                    | Use pino timestamp config                       |
+| `logLevel` export removed       | `import { logLevel }`              | N/A                                    | Use `process.env.LOG_LEVEL` directly            |
+| Output format changed           | String format                      | JSON (production)                      | Update log parsers/Grok rules                   |
+| `getFileLine()` signature       | `getFileLine(depth: number)`       | `getFileLine(options: LogOptions)`     | Wrap: `getFileLine({ functionDepth: depth })`   |
+| `setLoggerMasking()` param      | `any[]`                            | `string[]`                             | Ensure array contains strings                   |
+| `HelperFunctions` class removed | `import { HelperFunctions }`       | N/A                                    | Use `calcProcessingTime()` standalone function  |
+| `error()` stackTrace location   | `logParams.stackTrace` (top-level) | `logParams.params.stackTrace` (nested) | Update log parsers if filtering on `stackTrace` |
 
 ---
 

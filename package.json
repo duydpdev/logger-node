@@ -1,6 +1,5 @@
 {
   "name": "@duydpdev/logger",
-  "version": "2.1.5",
   "description": "Logger library for server applications",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -29,12 +28,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "dddd"
+    "url": "https://github.com/duydpdev/logger-node"
   },
   "engines": {
     "node": ">=20.10.0"
   },
-  "author": "aaa",
+  "author": "duydpdev",
   "keywords": [
     "rabbitmq",
     "typescript",
@@ -43,9 +42,9 @@
   ],
   "license": "MIT",
   "bugs": {
-    "url": "http://asdasd"
+    "url": "https://github.com/duydpdev/logger-node/issues"
   },
-  "homepage": "d",
+  "homepage": "https://github.com/duydpdev/logger-node#readme",
   "peerDependencies": {
     "reflect-metadata": ">=0.1.13"
   },

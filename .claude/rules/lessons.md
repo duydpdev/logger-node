@@ -26,12 +26,13 @@ _(Add new lessons below this line)_
 
 ---
 
-## [2026-03-18] - Đọc `commitlint.config.*` trước khi commit; gom commits hợp lý
+## [2026-03-18] - Không auto-commit; user review trước rồi mới commit thủ công
 
-- **Mistake:** Subagents hardcode conventional commits format (`test: ...`, `refactor: ...`) thay vì đọc config của project. Đồng thời tạo quá nhiều commits nhỏ cho từng step thay vì gom thành commits có ý nghĩa.
+- **Mistake:** Subagents tự commit sau mỗi task/step nhỏ mà không chờ user review.
 - **New Rule:**
-  1. Trước khi commit lần đầu, đọc `commitlint.config.*` để biết `headerPattern` — đừng giả định format. Project này dùng `[type] subject`, project khác có thể khác.
-  2. Gom các step/task liên quan thành **1 commit per logical change** khi hoàn thành phase, không phải 1 commit mỗi bước nhỏ. Git history phải readable.
+  1. **Không được tự commit** — plan, spec, implementation đều không auto-commit. Hoàn thành phase → báo cáo → chờ user review và commit thủ công.
+  2. Khi user yêu cầu commit: đọc `commitlint.config.*` để biết `headerPattern`. Project này dùng `[type] subject`, không phải conventional commits.
+  3. Gom thay đổi liên quan thành **1 commit per logical phase**, không phải 1 commit mỗi step.
 
 ---
 
@@ -44,11 +45,17 @@ _(Add new lessons below this line)_
 
 ---
 
-## [2026-03-17] - Luôn tạo task.md khi tạo plan mới, dùng cấu trúc thư mục theo ngày
+## [2026-03-17] - Cấu trúc docs chuẩn: `docs/plans/` và `docs/specs/` cùng cấp `.claude/`
 
-Context: Tạo plan tại `docs/superpowers/plans/2026-03-17-name.md` — sai cả cấu trúc lẫn thiếu task.md. Bị user correct.
+Context: Tạo plan tại `docs/superpowers/plans/2026-03-17-name.md` — sai cả cấu trúc lẫn thiếu task.md. Bị user correct nhiều lần.
 
-Rule: Khi tạo plan mới, luôn dùng cấu trúc `docs/plans/YYYY-MM-DD/NN-plan-name.md` và tạo `docs/plans/YYYY-MM-DD/task.md` trong cùng thư mục. `docs/` bị gitignore global — user tự sync, không cần commit.
+Rule: Cấu trúc chuẩn:
+- `docs/plans/YYYY-MM-DD/01_name.md` — implementation plans
+- `docs/specs/YYYY-MM-DD/01_name.md` — design specs
+- `docs/plans/YYYY-MM-DD/task.md` — **BẮT BUỘC tạo ngay khi tạo plan, không được quên**
+- File đánh số `NN_name.md` (underscore sau số), không phải `YYYY-MM-DD-name.md`
+- Nếu nhiều task: chia phases, implement từng phase, báo cáo trước khi qua phase tiếp
+- Content format theo superpowers `writing-plans` / `brainstorming` skill
 
 ---
 
