@@ -1,17 +1,20 @@
 import { CommonLoggerService } from "../common-logger.service";
-import { Rid } from "..";
+import { calcProcessingTime } from "../utils/helper-functions";
+import type { Rid } from "../utils/service.i";
 
 // ----------------------------------------------
 
 export class HttpInterceptorLoggerService {
+  private readonly module = "http-interceptor";
+
   public constructor(public logger: CommonLoggerService) {}
 
   public request(rid: Rid, method: string, url: string, body: object, headers: object, queryParams: object) {
     const message = `Request ${method} ${url}`;
     const params = {
-      module: "http-interceptor",
+      module: this.module,
       rid,
-      type: "Request",
+      type: "Request" as const,
       method,
       url,
       body: this.logger.cutOffString(JSON.stringify(body)),
@@ -31,12 +34,12 @@ export class HttpInterceptorLoggerService {
     body: object,
     headers: object,
   ) {
-    const processingTime = `${endTime - startTime}ms`;
+    const processingTime = calcProcessingTime(startTime, endTime);
     const message = `Response ${method} ${url} status:${status} ${processingTime}`;
     const params = {
-      module: "http-interceptor",
+      module: this.module,
       rid,
-      type: "Response",
+      type: "Response" as const,
       method,
       url,
       status,
@@ -48,12 +51,12 @@ export class HttpInterceptorLoggerService {
   }
 
   public fail(rid: Rid, startTime: number, endTime: number, method: string, url: string, status: number, headers: object, err: any = {}) {
-    const processingTime = `${endTime - startTime}ms`;
+    const processingTime = calcProcessingTime(startTime, endTime);
     const message = `Response ${method} ${url} status:${status} ${processingTime}. Error: ${err?.message}`;
     const params = {
-      module: "http-interceptor",
+      module: this.module,
       rid,
-      type: "Response",
+      type: "Response" as const,
       method,
       url,
       status,
