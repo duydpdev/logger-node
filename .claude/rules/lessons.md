@@ -33,10 +33,12 @@ _(Add new lessons below this line)_
 
 ---
 
-## [2026-03-18] - Chạy `yarn install` để activate husky hooks trước khi commit
+## [2026-03-18] - Husky v9: kiểm tra `.husky/_` directory; commit cần `CI_WORKER_REPOSITORY_TOKEN`
 
-- **Mistake:** Subagents commit mà không đảm bảo husky đã được install. `.git/hooks/` chỉ có `.sample` files — husky chưa được init nên `pre-commit` (lint-staged, tsc) và `commit-msg` (commitlint) không bao giờ chạy.
-- **New Rule:** Trước khi commit lần đầu trong một session mới, kiểm tra `.git/hooks/pre-commit` có tồn tại không. Nếu không có (chỉ có `.sample`), chạy `yarn install` để `prepare` script kích hoạt husky. Sau đó mọi commit sẽ tự động qua lint-staged + tsc + commitlint.
+- **Mistake:** Subagents commit mà không đảm bảo husky hooks active. Husky v9 dùng `core.hooksPath=.husky/_` — nếu `.husky/_` chưa tồn tại thì hooks không chạy dù `.husky/pre-commit` có sẵn.
+- **New Rule:**
+  1. Đầu session, kiểm tra `.husky/_` tồn tại: `ls .husky/_`. Nếu không có, chạy `node node_modules/.bin/husky` để tạo.
+  2. Mọi `git commit` phải chạy với `CI_WORKER_REPOSITORY_TOKEN="" git commit ...` vì pre-commit hook dùng `yarn lint-staged` — yarn yêu cầu env var này (khai báo trong `.yarnrc.yml`). Nếu không set, hook fail ngay khi yarn khởi động.
 
 ---
 
