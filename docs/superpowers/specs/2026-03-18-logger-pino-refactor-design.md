@@ -330,6 +330,8 @@ This is a **major version bump** (semver). Breaking changes:
 | Output format changed | String format | JSON (production) | Update log parsers/Grok rules |
 | `getFileLine()` signature | `getFileLine(depth: number)` | `getFileLine(options: LogOptions)` | Wrap: `getFileLine({ functionDepth: depth })` |
 | `setLoggerMasking()` param | `any[]` | `string[]` | Ensure array contains strings |
+| `HelperFunctions` class removed | `import { HelperFunctions }` | N/A | Use `calcProcessingTime()` standalone function |
+| `error()` stackTrace location | `logParams.stackTrace` (top-level) | `logParams.params.stackTrace` (nested) | Update log parsers if filtering on `stackTrace` |
 
 ---
 
