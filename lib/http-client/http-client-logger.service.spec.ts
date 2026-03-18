@@ -61,6 +61,12 @@ describe("HttpClientLoggerService", () => {
       expect(message).toContain("45ms");
       expect(params.module).toBe("http-client");
     });
+
+    it("should stringify and cutOff response body", () => {
+      const response = { status: 200, data: { key: "value" }, headers: {} } as any;
+      service.success({ rid: 1 }, 1, 1000, 1045, "GET", "/api/users", response);
+      expect(mockCommonLogger.cutOffString).toHaveBeenCalledWith(JSON.stringify(response.data));
+    });
   });
 
   describe("fail", () => {

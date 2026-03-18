@@ -18,7 +18,7 @@ export class HttpClientLoggerService {
       module: this.module,
       method,
       url,
-      body: data ? this.logger.cutOffString(JSON.stringify(data)) : {},
+      body: data ? this.logger.cutOffString(JSON.stringify(data)) : undefined,
       config,
     };
     const message = `Send ${method} ${url}`;
