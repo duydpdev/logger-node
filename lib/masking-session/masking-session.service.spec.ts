@@ -52,6 +52,31 @@ describe("MaskingSessionService", () => {
       expect(service.getMasking("string")).toBe("string");
       expect(service.getMasking(123)).toBe(123);
     });
+
+    it("should return non-object params unchanged when masking keys are set", () => {
+      service.setMasking(["password"]);
+      expect(service.getMasking("plainstring")).toBe("plainstring");
+    });
+
+    it("should not mask key with object value", () => {
+      service.setMasking(["password"]);
+      const result = service.getMasking({ password: { nested: "value" }, name: "John" });
+      expect(result.password).toEqual({ nested: "value" });
+      expect(result.name).toBe("John");
+    });
+
+    it("should mask nested JSON string values (key=value form)", () => {
+      service.setMasking(["password"]);
+      const result = service.getMasking({ data: '{"password=secret"}' });
+      expect(result.data).toContain("*****");
+    });
+
+    it("should mask nested JSON string values (key: value form)", () => {
+      service.setMasking(["password"]);
+      const result = service.getMasking({ data: '{"password":"secret","name":"John"}' });
+      expect(result.data).toContain("*****");
+      expect(result.data).toContain("John");
+    });
   });
 
   describe("isObject", () => {

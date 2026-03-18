@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { RequestInformationService } from "./request-information.service";
 
 describe("RequestInformationService", () => {
@@ -6,6 +6,10 @@ describe("RequestInformationService", () => {
 
   beforeEach(() => {
     service = new RequestInformationService();
+    service.initialize();
+  });
+
+  afterEach(() => {
     service.initialize();
   });
 
