@@ -1,139 +1,85 @@
-import path from "node:path";
+import pino from "pino";
+import type { Level } from "pino";
 
-import dayjs from "dayjs";
-
-import { LogOptions } from "./common-logger.service.i";
+import { LogOptions, BaseLogParams } from "./common-logger.service.i";
 import { RequestInformationService } from "./request-information";
 import { MaskingSessionService } from "./masking-session/masking-session.service";
-import { HelperFunctions } from "./utils/helper-functions";
 
 // ------------------------------------------------------------------------------------------------
 
-export const dateFormat = "YYYY-MM-DD HH:mm:ss.SSSZ";
-
-export const logLevel = process.env.LOG_LEVEL;
-
-export interface ICommonWriter {
-  log: (msg: string) => void;
-}
+const isDev = process.env.NODE_ENV !== "production";
 
 export class CommonLoggerService {
-  public writer: ICommonWriter;
-  public logTrace: boolean;
-  public logInfo: boolean;
-  public logWarn: boolean;
-  public logError: boolean;
-  public logDebug: boolean;
-  public logFatal: boolean;
+  public pinoLogger: pino.Logger;
 
   constructor(
     public requestInformationService: RequestInformationService,
     public maskingSessionService: MaskingSessionService,
   ) {
-    this.writer = console;
-    this.logTrace = HelperFunctions.getLogLevel(process.env.LOG_LEVEL, "trace");
-    this.logInfo = HelperFunctions.getLogLevel(process.env.LOG_LEVEL, "info");
-    this.logWarn = HelperFunctions.getLogLevel(process.env.LOG_LEVEL, "warn");
-    this.logError = HelperFunctions.getLogLevel(process.env.LOG_LEVEL, "error");
-    this.logDebug = HelperFunctions.getLogLevel(process.env.LOG_LEVEL, "debug");
-    this.logFatal = HelperFunctions.getLogLevel(process.env.LOG_LEVEL, "fatal");
+    this.pinoLogger = pino({
+      level: process.env.LOG_LEVEL || "info",
+      timestamp: pino.stdTimeFunctions.isoTime,
+      ...(isDev && {
+        transport: {
+          target: "pino-pretty",
+          options: {
+            colorize: true,
+            translateTime: "yyyy-mm-dd HH:MM:ss.l",
+            ignore: "pid,hostname",
+          },
+        },
+      }),
+    });
   }
 
-  public _log(level: string, message: string, params: any = ""): void {
-    const module = params?.params?.module ? `[${params.params.module}]` : "[-]";
-    const rid = params?.params?.rid ? `[${params.params.rid}]` : "[-]";
-    const sid = params?.params?.sid ? `[${params.params.sid}]` : "";
-    this.writer.log(
-      `${dayjs().format(dateFormat)}    [${level}] ${module}${rid}${sid} ${message}    ${params ? JSON.stringify(params) : ""}`,
-    );
-  }
-
-  public verbose(msg: string, params: any = {}, options: LogOptions = {}): void {
+  private _emit(level: Level, msg: string, params: BaseLogParams, options: LogOptions = {}) {
     const logParams = {
-      messageLevel: "Trace",
-      ...this.getFileLine(options.functionDepth),
+      messageLevel: level.charAt(0).toUpperCase() + level.slice(1),
+      ...this.getFileLine(options),
       params: this.maskingSessionService.getMasking(params),
       userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
     };
-    this.logTrace && this._log("trace", msg, logParams);
+    this.pinoLogger[level](logParams, msg);
   }
 
-  public trace(msg: string, params: any = {}, options: LogOptions = {}): void {
-    const logParams = {
-      messageLevel: "Trace",
-      ...this.getFileLine(options.functionDepth),
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    this.logTrace && this._log("trace", msg, logParams);
+  public info(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("info", msg, params, options);
   }
 
-  public debug(msg: string, params: any = {}, options: LogOptions = {}): void {
-    const logParams = {
-      messageLevel: "Debug",
-      ...this.getFileLine(options.functionDepth),
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    this.logDebug && this._log("debug", msg, logParams);
+  public warn(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("warn", msg, params, options);
   }
 
-  public info(msg: string, params: any = {}, options: LogOptions = {}): void {
-    const logParams = {
-      messageLevel: "Info",
-      ...this.getFileLine(options.functionDepth),
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    this.logInfo && this._log("info", msg, logParams);
+  public error(msg: string, stackTrace?: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("error", msg, params, options);
+    this._emit("trace", msg, { ...params, stackTrace }, options);
   }
 
-  public warn(msg: string, params: any = {}, options: LogOptions = {}): void {
-    const logParams = {
-      messageLevel: "Warn",
-      ...this.getFileLine(options.functionDepth),
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    this.logWarn && this._log("warn", msg, logParams);
+  public trace(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("trace", msg, params, options);
   }
 
-  public error(msg: string, stackTrace?: string, params: any = {}, options: LogOptions = {}): void {
-    const logParamsError = {
-      messageLevel: "Error",
-      ...this.getFileLine(options.functionDepth),
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    const logParamsTrace = {
-      messageLevel: "Trace",
-      ...this.getFileLine(options.functionDepth),
-      stackTrace,
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    this.logError && this._log("error", msg, logParamsError);
-    this.logTrace && this._log("trace", msg, logParamsTrace);
+  public debug(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("debug", msg, params, options);
   }
 
-  public fatal(msg: string, params: any = {}, options: LogOptions = {}): void {
-    const logParams = {
-      messageLevel: "Fatal",
-      ...this.getFileLine(options.functionDepth),
-      params: this.maskingSessionService.getMasking(params),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
-    };
-    this.logFatal && this._log("fatal", msg, logParams);
+  public fatal(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("fatal", msg, params, options);
+  }
+
+  public verbose(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
+    this._emit("trace", msg, params, options);
   }
 
   public get log() {
     return this.info;
   }
 
-  public getFileLine(functionDepth = 0): { filename: string; line?: number } {
+  public getFileLine(options: LogOptions = {}): { filename?: string; line?: number } {
+    if (!isDev) return {};
     try {
+      const splitCount = (options.functionDepth ?? 0) + 4; // +4: Error / getFileLine / _emit / publicMethod
       const stack = new Error().stack;
-      const splitCount = functionDepth > 0 ? functionDepth + 3 : 3;
       const component = stack
         ? stack
             .split(/\n +at /)
@@ -141,23 +87,18 @@ export class CommonLoggerService {
             .split(/\s/)[1]
             .replaceAll(/\(|\)/g, "")
         : "";
-
       return {
         filename: component.replace(process.cwd(), "").substring(1).split(":")[0],
-        line: Number(path.basename(component).split(":")[1]),
+        line: Number(component.split(":")[1]),
       };
     } catch {
-      return {
-        filename: "<fail to get>",
-      };
+      return {};
     }
   }
 
   public cutOffString(input: string, maxLength = 1000000): string {
     try {
-      if (!input || input.length < maxLength) {
-        return input;
-      }
+      if (!input || input.length < maxLength) return input;
       return input.substring(0, maxLength) + " ...";
     } catch {
       return input;
@@ -165,11 +106,10 @@ export class CommonLoggerService {
   }
 
   public checkLevelLog(level: string): boolean {
-    console.log("logLevel", logLevel);
-    return HelperFunctions.getLogLevel(process.env.LOG_LEVEL, level);
+    return this.pinoLogger.isLevelEnabled(level as Level);
   }
 
-  public setLoggerMasking(params: any[] = []): void {
+  public setLoggerMasking(params: string[] = []) {
     this.maskingSessionService.setMasking(params);
   }
 }
