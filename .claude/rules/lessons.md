@@ -26,10 +26,12 @@ _(Add new lessons below this line)_
 
 ---
 
-## [2026-03-18] - Commit format phải là `[type] subject`, không phải `type: subject`
+## [2026-03-18] - Đọc `commitlint.config.*` trước khi commit; gom commits hợp lý
 
-- **Mistake:** Subagents commit theo conventional commits format (`test: ...`, `refactor: ...`) thay vì format của project.
-- **New Rule:** Commit message PHẢI dùng format `[type] subject` — ví dụ `[test] add masking tests`, `[refactor] rewrite CommonLoggerService`. Xem `commitlint.config.ts` để biết các type hợp lệ: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `revert`, `ci`, `perf`, `build`, `temp`, `conf`, `wip`.
+- **Mistake:** Subagents hardcode conventional commits format (`test: ...`, `refactor: ...`) thay vì đọc config của project. Đồng thời tạo quá nhiều commits nhỏ cho từng step thay vì gom thành commits có ý nghĩa.
+- **New Rule:**
+  1. Trước khi commit lần đầu, đọc `commitlint.config.*` để biết `headerPattern` — đừng giả định format. Project này dùng `[type] subject`, project khác có thể khác.
+  2. Gom các step/task liên quan thành **1 commit per logical change** khi hoàn thành phase, không phải 1 commit mỗi bước nhỏ. Git history phải readable.
 
 ---
 
