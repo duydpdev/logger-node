@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+
 import { calcProcessingTime } from "./helper-functions";
 
 describe("calcProcessingTime", () => {

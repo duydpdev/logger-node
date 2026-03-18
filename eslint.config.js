@@ -21,7 +21,7 @@ export default pluginTs.config(
       globals: globals.node,
       parser: tsParser,
       parserOptions: {
-        projectService: true,
+        project: ["./tsconfig.json", "./tsconfig.spec.json"],
         tsconfigRootDir: import.meta.dirname,
         sourceType: "module",
       },

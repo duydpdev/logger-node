@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+
 import { MaskingSessionService } from "./masking-session.service";
 
 describe("MaskingSessionService", () => {
