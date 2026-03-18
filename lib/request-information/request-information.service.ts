@@ -4,18 +4,16 @@ import { RequestInfo, SetRequestInfoParams } from "./request-information.service
 
 export class RequestInformationService {
   private static cyclic = 0;
-  private static _ridMap: { [x: string]: RequestInfo } = {};
-  public static get ridMap(): { [x: string]: RequestInfo } {
+  private static _ridMap: Record<string, RequestInfo> = {};
+  public static get ridMap(): Record<string, RequestInfo> {
     return RequestInformationService._ridMap;
   }
-  public static set ridMap(v: { [x: string]: RequestInfo }) {
+  public static set ridMap(v: Record<string, RequestInfo>) {
     RequestInformationService._ridMap = v || {};
   }
 
-  constructor() {}
-
   private getRid(): number {
-    if (100000000 <= ++RequestInformationService.cyclic) {
+    if (100_000_000 <= ++RequestInformationService.cyclic) {
       RequestInformationService.cyclic = 1;
     }
     return RequestInformationService.cyclic;
@@ -33,8 +31,16 @@ export class RequestInformationService {
 
   public set(params: SetRequestInfoParams): RequestInfo {
     const { accessToken, userId } = params;
-    const rid =
-      !!params.rid && Number(params.rid) > 0 ? params.rid : params.ridPrefix ? `${params.ridPrefix}${this.getRid()}` : this.getRid();
+    let rid: Rid;
+
+    if (params.rid !== undefined && params.rid !== null && Number(params.rid) > 0) {
+      rid = params.rid;
+    } else if (params.ridPrefix) {
+      rid = `${params.ridPrefix}${this.getRid()}`;
+    } else {
+      rid = this.getRid();
+    }
+
     RequestInformationService.ridMap[`${rid}`] = { rid, accessToken, userId };
     return this.get(rid);
   }

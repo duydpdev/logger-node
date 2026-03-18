@@ -36,7 +36,7 @@ describe("HttpInterceptorLoggerService", () => {
 
   describe("request", () => {
     it("should call logger.info with correct module and message", () => {
-      service.request(1, "GET", "/api/users", {}, {}, {});
+      service.request({ rid: 1, method: "GET", url: "/api/users", body: {}, headers: {}, queryParams: {} });
       expect(mockCommonLogger.info).toHaveBeenCalledTimes(1);
       const [message, params, options] = (mockCommonLogger.info as any).mock.calls[0];
       expect(message).toBe("Request GET /api/users");
@@ -48,14 +48,14 @@ describe("HttpInterceptorLoggerService", () => {
 
     it("should stringify and cutOff body", () => {
       const body = { data: "test" };
-      service.request(1, "POST", "/api", body, {}, {});
+      service.request({ rid: 1, method: "POST", url: "/api", body, headers: {}, queryParams: {} });
       expect(mockCommonLogger.cutOffString).toHaveBeenCalledWith(JSON.stringify(body));
     });
   });
 
   describe("response", () => {
     it("should compute processingTime correctly", () => {
-      service.response(1, 1000, 1200, "GET", "/api/users", 200, {}, {});
+      service.response({ rid: 1, startTime: 1000, endTime: 1200, method: "GET", url: "/api/users", status: 200, body: {}, headers: {} });
       expect(mockCommonLogger.info).toHaveBeenCalledTimes(1);
       const [message, params] = (mockCommonLogger.info as any).mock.calls[0];
       expect(params.processingTime).toBe("200ms");
@@ -66,7 +66,7 @@ describe("HttpInterceptorLoggerService", () => {
 
     it("should stringify and cutOff response body", () => {
       const body = { result: "ok" };
-      service.response(1, 1000, 1200, "GET", "/api/users", 200, body, {});
+      service.response({ rid: 1, startTime: 1000, endTime: 1200, method: "GET", url: "/api/users", status: 200, body, headers: {} });
       expect(mockCommonLogger.cutOffString).toHaveBeenCalledWith(JSON.stringify(body));
     });
   });
@@ -74,7 +74,7 @@ describe("HttpInterceptorLoggerService", () => {
   describe("fail", () => {
     it("should always use logger.warn", () => {
       const err = { message: "timeout" };
-      service.fail(1, 1000, 1300, "GET", "/api", 500, {}, err);
+      service.fail({ rid: 1, startTime: 1000, endTime: 1300, method: "GET", url: "/api", status: 500, headers: {}, err });
       expect(mockCommonLogger.warn).toHaveBeenCalledTimes(1);
       expect(mockCommonLogger.info).not.toHaveBeenCalled();
       const [message, params] = (mockCommonLogger.warn as any).mock.calls[0];

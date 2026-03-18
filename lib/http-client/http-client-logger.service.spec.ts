@@ -36,7 +36,7 @@ describe("HttpClientLoggerService", () => {
 
   describe("request", () => {
     it("should call logger.info with correct module and message", () => {
-      service.request({ rid: 1 }, 1, "GET", "/api/users");
+      service.request({ reqParams: { rid: 1 }, sid: 1, method: "GET", url: "/api/users" });
       expect(mockCommonLogger.info).toHaveBeenCalledTimes(1);
       const [message, params, options] = (mockCommonLogger.info as any).mock.calls[0];
       expect(message).toBe("Send GET /api/users");
@@ -48,7 +48,7 @@ describe("HttpClientLoggerService", () => {
 
     it("should stringify and cutOff body when data provided", () => {
       const data = { name: "John" };
-      service.request({ rid: 1 }, 1, "POST", "/api/users", data);
+      service.request({ reqParams: { rid: 1 }, sid: 1, method: "POST", url: "/api/users", data });
       expect(mockCommonLogger.cutOffString).toHaveBeenCalledWith(JSON.stringify(data));
     });
   });
@@ -56,7 +56,7 @@ describe("HttpClientLoggerService", () => {
   describe("success", () => {
     it("should compute processingTime correctly", () => {
       const response = { status: 200, data: { ok: true }, headers: {} } as any;
-      service.success({ rid: 1 }, 1, 1000, 1045, "GET", "/api/users", response);
+      service.success({ reqParams: { rid: 1 }, sid: 1, startTime: 1000, endTime: 1045, method: "GET", url: "/api/users", response });
       expect(mockCommonLogger.info).toHaveBeenCalledTimes(1);
       const [message, params] = (mockCommonLogger.info as any).mock.calls[0];
       expect(params.processingTime).toBe("45ms");
@@ -66,7 +66,7 @@ describe("HttpClientLoggerService", () => {
 
     it("should stringify and cutOff response body", () => {
       const response = { status: 200, data: { key: "value" }, headers: {} } as any;
-      service.success({ rid: 1 }, 1, 1000, 1045, "GET", "/api/users", response);
+      service.success({ reqParams: { rid: 1 }, sid: 1, startTime: 1000, endTime: 1045, method: "GET", url: "/api/users", response });
       expect(mockCommonLogger.cutOffString).toHaveBeenCalledWith(JSON.stringify(response.data));
     });
   });
@@ -74,7 +74,7 @@ describe("HttpClientLoggerService", () => {
   describe("fail", () => {
     it("should use logger.warn for status >= 500", () => {
       const err = { status: 500, message: "Internal error" };
-      service.fail({ rid: 1 }, 1, 1000, 1100, "GET", "/api/users", err);
+      service.fail({ reqParams: { rid: 1 }, sid: 1, startTime: 1000, endTime: 1100, method: "GET", url: "/api/users", err });
       expect(mockCommonLogger.warn).toHaveBeenCalledTimes(1);
       const [message, params] = (mockCommonLogger.warn as any).mock.calls[0];
       expect(params.processingTime).toBe("100ms");
@@ -83,20 +83,20 @@ describe("HttpClientLoggerService", () => {
 
     it("should use logger.warn for status < 200", () => {
       const err = { status: 100, message: "Continue" };
-      service.fail({ rid: 1 }, 1, 1000, 1050, "GET", "/api", err);
+      service.fail({ reqParams: { rid: 1 }, sid: 1, startTime: 1000, endTime: 1050, method: "GET", url: "/api", err });
       expect(mockCommonLogger.warn).toHaveBeenCalledTimes(1);
     });
 
     it("should use logger.info for 2xx-4xx status", () => {
       const err = { status: 400, message: "Bad request" };
-      service.fail({ rid: 1 }, 1, 1000, 1050, "GET", "/api", err);
+      service.fail({ reqParams: { rid: 1 }, sid: 1, startTime: 1000, endTime: 1050, method: "GET", url: "/api", err });
       expect(mockCommonLogger.info).toHaveBeenCalledTimes(1);
       expect(mockCommonLogger.warn).not.toHaveBeenCalled();
     });
 
     it("should default to status 500 when err has no status", () => {
       const err = { message: "Unknown" };
-      service.fail({ rid: 1 }, 1, 1000, 1050, "GET", "/api", err);
+      service.fail({ reqParams: { rid: 1 }, sid: 1, startTime: 1000, endTime: 1050, method: "GET", url: "/api", err });
       expect(mockCommonLogger.warn).toHaveBeenCalledTimes(1);
     });
   });

@@ -42,33 +42,49 @@ export class CommonLoggerService {
     this.pinoLogger[level](logParams, msg);
   }
 
-  public info(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("info", msg, params, options);
+  public info(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("info", msg, safeParams, options);
   }
 
-  public warn(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("warn", msg, params, options);
+  public warn(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("warn", msg, safeParams, options);
   }
 
-  public error(msg: string, stackTrace?: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("error", msg, params, options);
-    this._emit("trace", msg, { ...params, stackTrace }, options);
+  public error(msg: string, stackTrace?: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("error", msg, safeParams, options);
+    this._emit("trace", msg, { ...safeParams, stackTrace }, options);
   }
 
-  public trace(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("trace", msg, params, options);
+  public trace(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("trace", msg, safeParams, options);
   }
 
-  public debug(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("debug", msg, params, options);
+  public debug(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("debug", msg, safeParams, options);
   }
 
-  public fatal(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("fatal", msg, params, options);
+  public fatal(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("fatal", msg, safeParams, options);
   }
 
-  public verbose(msg: string, params: BaseLogParams = {} as BaseLogParams, options: LogOptions = {}) {
-    this._emit("trace", msg, params, options);
+  public verbose(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
+    const safeParams = params ?? {};
+    this._emit("trace", msg, safeParams, options);
+  }
+
+  public stringifyForLog(input: unknown): string {
+    if (typeof input === "string") return input;
+    try {
+      return JSON.stringify(input);
+    } catch {
+      return "[Unserializable payload]";
+    }
   }
 
   public get log() {
@@ -85,7 +101,7 @@ export class CommonLoggerService {
             .split(/\n +at /)
             [splitCount].trim()
             .split(/\s/)[1]
-            .replaceAll(/\(|\)/g, "")
+            .replaceAll(/[()]/g, "")
         : "";
       return {
         filename: component.replace(process.cwd(), "").substring(1).split(":")[0],
@@ -96,17 +112,17 @@ export class CommonLoggerService {
     }
   }
 
-  public cutOffString(input: string, maxLength = 1000000): string {
+  public cutOffString(input: string, maxLength = 1_000_000): string {
     try {
       if (!input || input.length < maxLength) return input;
-      return input.substring(0, maxLength) + " ...";
+      return `${input.substring(0, maxLength)} ...`;
     } catch {
       return input;
     }
   }
 
-  public checkLevelLog(level: string): boolean {
-    return this.pinoLogger.isLevelEnabled(level as Level);
+  public checkLevelLog(level: Level): boolean {
+    return this.pinoLogger.isLevelEnabled(level);
   }
 
   public setLoggerMasking(params: string[] = []) {
