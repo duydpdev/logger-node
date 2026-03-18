@@ -76,6 +76,7 @@ describe("MaskingSessionService", () => {
       const result = service.getMasking({ data: '{"password":"secret","name":"John"}' });
       expect(result.data).toContain("*****");
       expect(result.data).toContain("John");
+      expect(result.data).not.toContain("secret");
     });
   });
 
