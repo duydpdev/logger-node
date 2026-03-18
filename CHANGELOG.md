@@ -1,0 +1,21 @@
+# [1.0.0-DEV.1]() (2026-03-18)
+
+  ###
+  Bug Fixes
+
+    -
+    bind log getter to preserve this context; add test
+    ([fc5773b]())
+    -
+    body undefined when no data; add cutOffString test for success
+    ([62ae0ca]())
+    -
+    remove pino-pretty from vite externals (devDep, not direct import)
+    ([34214e5]())
+
+  ###
+  Features
+
+    -
+    init project
+    ([9f415ad]())
