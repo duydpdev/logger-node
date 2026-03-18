@@ -16,33 +16,34 @@
 
 ### Modified files
 
-| File | Responsibility |
-|---|---|
-| `lib/common-logger.service.ts` | Central logger — replace console with pino, gộp 6 methods → `_emit()` |
-| `lib/common-logger.service.i.ts` | Interfaces — add `BaseLogParams`, `ClientLogParams`, `InterceptorLogParams`; remove `ILogLevel` |
-| `lib/http-client/http-client-logger.service.ts` | HTTP client logger — extract `module`, use `calcProcessingTime()` |
-| `lib/http-interceptor/http-interceptor-logger.service.ts` | HTTP interceptor logger — extract `module`, use `calcProcessingTime()` |
-| `lib/utils/helper-functions.ts` | Remove `HelperFunctions` class, add standalone `calcProcessingTime()` |
-| `lib/utils/index.ts` | Verify barrel export still works after `HelperFunctions` removal |
-| `lib/index.ts` | Verify re-exports compile cleanly after removals |
-| `lib/setup-vitest.ts` | Keep as-is (console mocking still useful as safety net) |
-| `package.json` | Add `pino`, `pino-pretty`; remove `dayjs` |
-| `vite.config.ts` | Update `rollupOptions.external`: add `pino`, `pino-pretty`; remove `dayjs` |
+| File                                                      | Responsibility                                                                                  |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `lib/common-logger.service.ts`                            | Central logger — replace console with pino, gộp 6 methods → `_emit()`                           |
+| `lib/common-logger.service.i.ts`                          | Interfaces — add `BaseLogParams`, `ClientLogParams`, `InterceptorLogParams`; remove `ILogLevel` |
+| `lib/http-client/http-client-logger.service.ts`           | HTTP client logger — extract `module`, use `calcProcessingTime()`                               |
+| `lib/http-interceptor/http-interceptor-logger.service.ts` | HTTP interceptor logger — extract `module`, use `calcProcessingTime()`                          |
+| `lib/utils/helper-functions.ts`                           | Remove `HelperFunctions` class, add standalone `calcProcessingTime()`                           |
+| `lib/utils/index.ts`                                      | Verify barrel export still works after `HelperFunctions` removal                                |
+| `lib/index.ts`                                            | Verify re-exports compile cleanly after removals                                                |
+| `lib/setup-vitest.ts`                                     | Keep as-is (console mocking still useful as safety net)                                         |
+| `package.json`                                            | Add `pino`, `pino-pretty`; remove `dayjs`                                                       |
+| `vite.config.ts`                                          | Update `rollupOptions.external`: add `pino`, `pino-pretty`; remove `dayjs`                      |
 
 ### New files (tests)
 
-| File | Tests for |
-|---|---|
-| `lib/common-logger.service.spec.ts` | `CommonLoggerService` — all log levels, `_emit`, `getFileLine`, `cutOffString`, `checkLevelLog` |
-| `lib/http-client/http-client-logger.service.spec.ts` | `HttpClientLoggerService` — request, success, fail |
-| `lib/http-interceptor/http-interceptor-logger.service.spec.ts` | `HttpInterceptorLoggerService` — request, response, fail |
-| `lib/masking-session/masking-session.service.spec.ts` | `MaskingSessionService` — setMasking, getMasking |
-| `lib/request-information/request-information.service.spec.ts` | `RequestInformationService` — get, set, delete, initialize |
-| `lib/utils/helper-functions.spec.ts` | `calcProcessingTime()` |
+| File                                                           | Tests for                                                                                       |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `lib/common-logger.service.spec.ts`                            | `CommonLoggerService` — all log levels, `_emit`, `getFileLine`, `cutOffString`, `checkLevelLog` |
+| `lib/http-client/http-client-logger.service.spec.ts`           | `HttpClientLoggerService` — request, success, fail                                              |
+| `lib/http-interceptor/http-interceptor-logger.service.spec.ts` | `HttpInterceptorLoggerService` — request, response, fail                                        |
+| `lib/masking-session/masking-session.service.spec.ts`          | `MaskingSessionService` — setMasking, getMasking                                                |
+| `lib/request-information/request-information.service.spec.ts`  | `RequestInformationService` — get, set, delete, initialize                                      |
+| `lib/utils/helper-functions.spec.ts`                           | `calcProcessingTime()`                                                                          |
 
 ### Additional breaking changes (discovered during planning)
 
 These must be added to the spec's Section 6 breaking changes table:
+
 - `HelperFunctions` class removed — consumers importing it will break
 - `error()` stackTrace moved from top-level `logParams.stackTrace` to nested `logParams.params.stackTrace`
 
@@ -51,6 +52,7 @@ These must be added to the spec's Section 6 breaking changes table:
 ## Task 1: Install dependencies and update build config
 
 **Files:**
+
 - Modify: `package.json`
 - Modify: `vite.config.ts`
 
@@ -91,6 +93,7 @@ git commit -m "chore: add pino, pino-pretty; remove dayjs; update vite externals
 **Why merged:** Removing `ILogLevel` from interfaces and removing `HelperFunctions` class (which imports `ILogLevel`) must happen together to avoid broken intermediate state.
 
 **Files:**
+
 - Modify: `lib/common-logger.service.i.ts`
 - Modify: `lib/utils/helper-functions.ts`
 - Create: `lib/utils/helper-functions.spec.ts`
@@ -181,10 +184,12 @@ Expected: PASS — all 3 tests green.
 - [ ] **Step 6: Verify `lib/utils/index.ts` barrel export**
 
 Check that `lib/utils/index.ts` still exports correctly. Current contents:
+
 ```typescript
 export * from "./helper-functions";
 export * from "./service.i";
 ```
+
 This will still work because `calcProcessingTime` is exported from `helper-functions.ts`. `HelperFunctions` class is gone — this is an intentional breaking change.
 
 - [ ] **Step 7: Commit**
@@ -201,6 +206,7 @@ git commit -m "refactor: update interfaces, replace HelperFunctions class with c
 This is the largest task. Replace the entire `CommonLoggerService` with pino-first implementation.
 
 **Files:**
+
 - Modify: `lib/common-logger.service.ts`
 - Create: `lib/common-logger.service.spec.ts`
 
@@ -515,6 +521,7 @@ git commit -m "refactor: rewrite CommonLoggerService with pino — gộp 6 metho
 ## Task 4: Refactor `HttpClientLoggerService`
 
 **Files:**
+
 - Modify: `lib/http-client/http-client-logger.service.ts`
 - Create: `lib/http-client/http-client-logger.service.spec.ts`
 
@@ -733,6 +740,7 @@ git commit -m "refactor: HttpClientLoggerService — extract module property, us
 ## Task 5: Refactor `HttpInterceptorLoggerService`
 
 **Files:**
+
 - Modify: `lib/http-interceptor/http-interceptor-logger.service.ts`
 - Create: `lib/http-interceptor/http-interceptor-logger.service.spec.ts`
 
@@ -918,6 +926,7 @@ git commit -m "refactor: HttpInterceptorLoggerService — extract module propert
 These services are not being modified, but tests are required for coverage >= 80%.
 
 **Files:**
+
 - Create: `lib/masking-session/masking-session.service.spec.ts`
 - Create: `lib/request-information/request-information.service.spec.ts`
 
@@ -1097,16 +1106,17 @@ git commit -m "test: add tests for MaskingSessionService and RequestInformationS
 The planning process discovered 2 additional breaking changes not in the spec. Update the spec document.
 
 **Files:**
+
 - Modify: `docs/superpowers/specs/2026-03-18-logger-pino-refactor-design.md`
 
 - [ ] **Step 1: Add to Section 6 breaking changes table**
 
 Add these rows to the table in the spec:
 
-| Change | Before | After | Migration |
-|---|---|---|---|
-| `HelperFunctions` class removed | `import { HelperFunctions }` | N/A | Use `calcProcessingTime()` standalone function |
-| `error()` stackTrace location | `logParams.stackTrace` (top-level) | `logParams.params.stackTrace` (nested) | Update log parsers if filtering on `stackTrace` |
+| Change                          | Before                             | After                                  | Migration                                       |
+| ------------------------------- | ---------------------------------- | -------------------------------------- | ----------------------------------------------- |
+| `HelperFunctions` class removed | `import { HelperFunctions }`       | N/A                                    | Use `calcProcessingTime()` standalone function  |
+| `error()` stackTrace location   | `logParams.stackTrace` (top-level) | `logParams.params.stackTrace` (nested) | Update log parsers if filtering on `stackTrace` |
 
 - [ ] **Step 2: Commit**
 
@@ -1134,6 +1144,7 @@ Expected: Coverage >= 80% for statements, branches, functions, lines. If any thr
 - [ ] **Step 3: Fix coverage gaps if any**
 
 If coverage is below 80%, add tests for uncovered branches/lines. Common gaps:
+
 - `error()` method's double `_emit` call
 - `cutOffString` edge cases
 - `getFileLine` catch branch
@@ -1168,6 +1179,7 @@ Expected: All green — build, tests, coverage, lint.
 - [ ] **Step 2: Review breaking changes**
 
 Verify these exports no longer exist (breaking changes documented in spec Section 6):
+
 - `ICommonWriter` — removed
 - `ILogLevel` — removed
 - `HelperFunctions` — removed

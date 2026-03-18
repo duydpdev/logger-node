@@ -26,6 +26,20 @@ _(Add new lessons below this line)_
 
 ---
 
+## [2026-03-18] - Commit format phải là `[type] subject`, không phải `type: subject`
+
+- **Mistake:** Subagents commit theo conventional commits format (`test: ...`, `refactor: ...`) thay vì format của project.
+- **New Rule:** Commit message PHẢI dùng format `[type] subject` — ví dụ `[test] add masking tests`, `[refactor] rewrite CommonLoggerService`. Xem `commitlint.config.ts` để biết các type hợp lệ: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `revert`, `ci`, `perf`, `build`, `temp`, `conf`, `wip`.
+
+---
+
+## [2026-03-18] - Chạy `yarn install` để activate husky hooks trước khi commit
+
+- **Mistake:** Subagents commit mà không đảm bảo husky đã được install. `.git/hooks/` chỉ có `.sample` files — husky chưa được init nên `pre-commit` (lint-staged, tsc) và `commit-msg` (commitlint) không bao giờ chạy.
+- **New Rule:** Trước khi commit lần đầu trong một session mới, kiểm tra `.git/hooks/pre-commit` có tồn tại không. Nếu không có (chỉ có `.sample`), chạy `yarn install` để `prepare` script kích hoạt husky. Sau đó mọi commit sẽ tự động qua lint-staged + tsc + commitlint.
+
+---
+
 ## [2026-03-17] - Luôn tạo task.md khi tạo plan mới, dùng cấu trúc thư mục theo ngày
 
 Context: Tạo plan tại `docs/superpowers/plans/2026-03-17-name.md` — sai cả cấu trúc lẫn thiếu task.md. Bị user correct.
