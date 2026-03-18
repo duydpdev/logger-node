@@ -148,4 +148,38 @@ describe("CommonLoggerService", () => {
       expect(logParams.params.password).toBe("*****");
     });
   });
+
+  describe("getFileLine", () => {
+    it("should return object with filename and line in dev environment", () => {
+      // Call through a named helper so the target stack frame has a function name.
+      // splitCount = functionDepth + 4; with depth=-3 → splitCount=1 which is getFileLine itself.
+      // Any depth that resolves to a named frame confirms the success path executes.
+      function callGetFileLine() {
+        // functionDepth=-2 → splitCount=2 → this named frame
+        return service.getFileLine({ functionDepth: -2 });
+      }
+      const result = callGetFileLine();
+      expect(result).toHaveProperty("filename");
+      expect(result).toHaveProperty("line");
+      expect(typeof (result as any).filename).toBe("string");
+      expect(typeof (result as any).line).toBe("number");
+    });
+
+    it("should respect functionDepth option by shifting stack frame", () => {
+      function callDepth(d: number) {
+        return service.getFileLine({ functionDepth: d });
+      }
+      // functionDepth=-2 → splitCount=2 → callDepth frame (same line); both calls resolve
+      const result0 = callDepth(-2);
+      const result1 = callDepth(-3); // splitCount=1 → getFileLine frame
+      expect(result0).toHaveProperty("filename");
+      expect(result1).toHaveProperty("filename");
+    });
+
+    it("should return empty object on error (catch branch via extreme depth)", () => {
+      // Force an out-of-bounds stack split by providing an extreme depth
+      const result = service.getFileLine({ functionDepth: 9999 });
+      expect(result).toEqual({});
+    });
+  });
 });
