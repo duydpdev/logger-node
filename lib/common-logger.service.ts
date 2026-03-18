@@ -72,7 +72,7 @@ export class CommonLoggerService {
   }
 
   public get log() {
-    return this.info;
+    return this.info.bind(this);
   }
 
   public getFileLine(options: LogOptions = {}): { filename?: string; line?: number } {

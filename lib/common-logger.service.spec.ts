@@ -89,6 +89,15 @@ describe("CommonLoggerService", () => {
       const [logParams] = mockPinoLogger.trace.mock.calls[0];
       expect(logParams.messageLevel).toBe("Trace");
     });
+
+    it("log getter should call info via bound method", () => {
+      const log = service.log;
+      log("via log getter");
+      expect(mockPinoLogger.info).toHaveBeenCalledTimes(1);
+      const [logParams, msg] = mockPinoLogger.info.mock.calls[0];
+      expect(msg).toBe("via log getter");
+      expect(logParams.messageLevel).toBe("Info");
+    });
   });
 
   describe("cutOffString", () => {
