@@ -2,18 +2,21 @@ import { AxiosResponse, AxiosRequestConfig } from "axios";
 
 import { CommonLoggerService } from "../common-logger.service";
 import { RequestParams } from "../utils/service.i";
+import { calcProcessingTime } from "../utils/helper-functions";
 
 // ----------------------------------------------
 
 export class HttpClientLoggerService {
+  private readonly module = "http-client";
+
   public constructor(public logger: CommonLoggerService) {}
 
   public request(reqParams: RequestParams, sid: number, method: string, url: string, data?: any, config?: AxiosRequestConfig) {
     const params = {
       ...reqParams,
       sid,
-      module: "http-client",
-      method: method,
+      module: this.module,
+      method,
       url,
       body: data ? this.logger.cutOffString(JSON.stringify(data)) : {},
       config,
@@ -31,12 +34,12 @@ export class HttpClientLoggerService {
     url: string,
     response: AxiosResponse,
   ) {
-    const processingTime = `${endTime - startTime}ms`;
+    const processingTime = calcProcessingTime(startTime, endTime);
     const params = {
       ...reqParams,
       sid,
-      module: "http-client",
-      method: method,
+      module: this.module,
+      method,
       url,
       status: response.status,
       body: this.logger.cutOffString(JSON.stringify(response.data)),
@@ -57,12 +60,12 @@ export class HttpClientLoggerService {
     err: any = {},
     data?: any,
   ) {
-    const processingTime = `${endTime - startTime}ms`;
+    const processingTime = calcProcessingTime(startTime, endTime);
     const status = err && err.status ? err.status : err.code ? err.code : err.getStatus ? err.getStatus() : 500;
     const params = {
       ...reqParams,
       sid,
-      module: "http-client",
+      module: this.module,
       method,
       url,
       status,
