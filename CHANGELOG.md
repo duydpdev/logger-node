@@ -1,3 +1,12 @@
+# [1.0.0-DEV.3]() (2026-03-24)
+
+  ###
+  Bug Fixes
+
+    -
+    fix dependency ([#1](https://github.com/duydpdev/logger-node/issues/1))
+    ([03b18b8]())
+
 # [1.0.0-DEV.2]() (2026-03-18)
 
 # [1.0.0-DEV.1]() (2026-03-18)
