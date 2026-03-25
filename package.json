@@ -82,5 +82,5 @@
     "vitest": "^4.0.18"
   },
   "packageManager": "yarn@4.10.3",
-  "version": "1.0.0-DEV.3"
+  "version": "1.0.0-DEV.4"
 }

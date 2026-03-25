@@ -1,3 +1,12 @@
+# [1.0.0-DEV.4]() (2026-03-25)
+
+  ###
+  Features
+
+    -
+    add logger decorater ([#2](https://github.com/duydpdev/logger-node/issues/2))
+    ([aac4e77]())
+
 # [1.0.0-DEV.3]() (2026-03-24)
 
   ###
