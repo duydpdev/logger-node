@@ -33,7 +33,7 @@ export class RequestInformationService {
     const { accessToken, userId } = params;
     let rid: Rid;
 
-    if (params.rid !== undefined && params.rid !== null && Number(params.rid) > 0) {
+    if (params.rid !== undefined && params.rid !== null && params.rid !== "") {
       rid = params.rid;
     } else if (params.ridPrefix) {
       rid = `${params.ridPrefix}${this.getRid()}`;
