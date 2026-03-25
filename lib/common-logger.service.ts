@@ -1,7 +1,7 @@
 import pino from "pino";
 import type { Level } from "pino";
 
-import { LogOptions, BaseLogParams } from "./common-logger.service.i";
+import { LogOptions, BaseLogParams, LoggerConfigOptions } from "./common-logger.service.i";
 import { RequestInformationService } from "./request-information";
 import { MaskingSessionService } from "./masking-session/masking-session.service";
 
@@ -12,31 +12,58 @@ const isDev = process.env.NODE_ENV !== "production";
 export class CommonLoggerService {
   public pinoLogger: pino.Logger;
 
+  private static readonly DEFAULT_PRETTY_OPTIONS = {
+    colorize: true,
+    translateTime: "yyyy-mm-dd HH:MM:ss.l",
+    ignore: "pid,hostname",
+  };
+
   constructor(
     public requestInformationService: RequestInformationService,
     public maskingSessionService: MaskingSessionService,
   ) {
-    this.pinoLogger = pino({
+    this.pinoLogger = this._buildPinoLogger();
+  }
+
+  public configure(options: LoggerConfigOptions): void {
+    this.pinoLogger = this._buildPinoLogger(options);
+  }
+
+  private _buildPinoLogger(options: LoggerConfigOptions = {}): pino.Logger {
+    return pino({
       level: process.env.LOG_LEVEL || "info",
       timestamp: pino.stdTimeFunctions.isoTime,
       ...(isDev && {
         transport: {
           target: "pino-pretty",
           options: {
-            colorize: true,
-            translateTime: "yyyy-mm-dd HH:MM:ss.l",
-            ignore: "pid,hostname",
+            ...CommonLoggerService.DEFAULT_PRETTY_OPTIONS,
+            ...options.prettyPrint,
           },
         },
       }),
     });
   }
 
+  private _serializeErrors(value: unknown): unknown {
+    if (value instanceof Error) {
+      return { message: value.message, name: value.name, stack: value.stack };
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => this._serializeErrors(item));
+    }
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this._serializeErrors(v)]));
+    }
+    return value;
+  }
+
   private _emit(level: Level, msg: string, params: BaseLogParams, options: LogOptions = {}) {
+    const serialized = this._serializeErrors(params) as BaseLogParams;
     const logParams = {
       messageLevel: level.charAt(0).toUpperCase() + level.slice(1),
       ...this.getFileLine(options),
-      params: this.maskingSessionService.getMasking(params),
+      params: this.maskingSessionService.getMasking(serialized),
       userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
     };
     this.pinoLogger[level](logParams, msg);
@@ -96,13 +123,9 @@ export class CommonLoggerService {
     try {
       const splitCount = (options.functionDepth ?? 0) + 4; // +4: Error / getFileLine / _emit / publicMethod
       const stack = new Error().stack;
-      const component = stack
-        ? stack
-            .split(/\n +at /)
-            [splitCount].trim()
-            .split(/\s/)[1]
-            .replaceAll(/[()]/g, "")
-        : "";
+      const frame = stack ? stack.split(/\n +at /)[splitCount].trim() : "";
+      const match = frame.match(/\(([^)]+)\)/);
+      const component = match ? match[1] : "";
       return {
         filename: component.replace(process.cwd(), "").substring(1).split(":")[0],
         line: Number(component.split(":")[1]),
