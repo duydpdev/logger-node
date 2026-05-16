@@ -1,12 +1,12 @@
 ---
-description: TypeScript conventions, cutOffString usage, functionDepth, import order, and formatting for lib/**
+description: TypeScript conventions, cutOffString usage, import order, and formatting for lib/**
 globs:
   - "lib/**/*.ts"
 ---
 
 # Coding Standards
 
-## Interface Files
+## Interface files
 
 Interface types live in `*.i.ts` files co-located with their implementation:
 
@@ -22,54 +22,42 @@ lib/common-logger.service.i.ts   ← interfaces for the above
 - Trailing commas
 - LF line endings
 
-Run `yarn format:eslint` to auto-fix.
+Run `yarn lint:fix` (ESLint+Prettier integrated) or `yarn prettier:fix` (Prettier only).
 
-## `cutOffString()` — Required on All `JSON.stringify()` in Logger Params
+## `cutOffString()` — use when emit size matters
 
-Any `JSON.stringify()` call whose result is included in logger params MUST be wrapped with `this.logger.cutOffString()`:
+`this.logger.cutOffString(input, maxLength?)` truncates strings to prevent log bloat. It is **no longer mandatory** on every payload — pino now serializes objects directly, so per-call truncation only matters when an individual field is known to be huge (e.g. base64 blobs, large response bodies).
 
-```typescript
-// Correct
-body: this.logger.cutOffString(JSON.stringify(data)),
-query: this.logger.cutOffString(JSON.stringify(query)),
-payload: this.logger.cutOffString(JSON.stringify(payload)),
+The `@UseLogger` decorator already truncates stringified args to 1KB. Specialized loggers no longer wrap `JSON.stringify(payload)` in `cutOffString` by default — pass raw objects and let pino handle serialization.
 
-// Wrong
-body: JSON.stringify(data),
-```
+## Logger calls from public methods
 
-This prevents log bloat from large payloads.
+No special `{ functionDepth }` option needed — `getFileLine` and the stack-walk logic were removed. Just call `this.logger.info(msg, params)` or `this.pino.info(params, msg)` directly.
 
-## `{ functionDepth: 1 }` — Required on Logger Calls from Public Methods
-
-When a public method calls the logger directly, pass `{ functionDepth: 1 }` so the logger captures the correct call-site file/line:
+## Import order
 
 ```typescript
-// Correct — direct call from public method
-public request(...) {
-  this.logger.info(message, params, { functionDepth: 1 });
-}
+// 1. Node builtins
+import { randomUUID } from "node:crypto";
 
-// If called through a private helper, adjust depth accordingly
-private _log(...) {
-  this.logger.info(message, params, { functionDepth: 2 });
-}
-```
+// 2. External packages
+import pino from "pino";
+import type { Logger as PinoLogger } from "pino";
 
-## Import Order
-
-```typescript
-// 1. External packages
-import { AxiosResponse } from "axios";
-
-// 2. Internal relative imports
+// 3. Internal relative imports
 import { CommonLoggerService } from "../common-logger.service";
-import { RequestParams } from "../utils/service.i";
 
-// 3. Type-only imports (last)
-import type { Rid } from "..";
+// 4. Local relative imports
+import type { UseLoggerOptions } from "./use-logger.i";
 ```
 
-## No Direct `console` Usage
+## No direct `console` usage
 
-Never call `console.log`, `console.error`, etc. in service files. Use `this.logger.*` methods instead.
+Never call `console.log`, `console.error`, etc. in service files. Use `this.logger.*` (or `this.pino.*` for the pre-bound child). The only legitimate `console.warn` callers are the deprecation bridges in `common-logger.service.ts` (string-stack `error()` arg) and `request-context.service.ts` (numeric Rid).
+
+## Tests
+
+- Always mock `pino` at the top of spec files — never let the real worker thread spawn during tests.
+- Call `_resetDefaultLoggerForTest()` in `beforeEach` when tests interact with `getDefaultLogger()`.
+- For redaction tests, assert BOTH halves: secret IS masked AND benign value byte-identical.
+- Coverage threshold ≥80% for statements / branches / functions / lines.

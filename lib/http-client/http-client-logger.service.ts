@@ -1,8 +1,9 @@
 import { AxiosResponse, AxiosRequestConfig } from "axios";
+import type { Logger as PinoLogger } from "pino";
 
 import { CommonLoggerService } from "../common-logger.service";
 import { RequestParams } from "../utils/service.i";
-import { calcProcessingTime } from "../utils/helper-functions";
+import { calcProcessingTime, getErrorMessage, stripUrlQuery } from "../utils/helper-functions";
 
 // ----------------------------------------------
 
@@ -38,8 +39,11 @@ export interface HttpClientFailLogInput {
 
 export class HttpClientLoggerService {
   private readonly module = "http-client";
+  private readonly pino: PinoLogger;
 
-  public constructor(public logger: CommonLoggerService) {}
+  public constructor(public logger: CommonLoggerService) {
+    this.pino = logger.child({ module: this.module });
+  }
 
   private normalizeStatus(value: unknown): number | undefined {
     if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -71,25 +75,16 @@ export class HttpClientLoggerService {
     return 500;
   }
 
-  private getErrorMessage(err: unknown): string {
-    if (err && typeof err === "object" && "message" in err && typeof err.message === "string") {
-      return err.message;
-    }
-    return "Unknown error";
-  }
-
   public request({ reqParams, sid, method, url, data, config }: HttpClientRequestLogInput) {
     const params = {
       ...reqParams,
       sid,
-      module: this.module,
       method,
       url,
-      body: data ? this.logger.cutOffString(this.logger.stringifyForLog(data)) : undefined,
+      body: data,
       config,
     };
-    const message = `Send ${method} ${url}`;
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Send ${method} ${stripUrlQuery(url)}`);
   }
 
   public success({ reqParams, sid, startTime, endTime, method, url, response }: HttpClientSuccessLogInput) {
@@ -97,16 +92,14 @@ export class HttpClientLoggerService {
     const params = {
       ...reqParams,
       sid,
-      module: this.module,
       method,
       url,
       status: response.status,
-      body: this.logger.cutOffString(this.logger.stringifyForLog(response.data)),
+      body: response.data,
       headers: response.headers,
       processingTime,
     };
-    const message = `Receive ${method} ${url} status:${response.status} ${processingTime}`;
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Receive ${method} ${stripUrlQuery(url)} status:${response.status} ${processingTime}`);
   }
 
   public fail({ reqParams, sid, startTime, endTime, method, url, err = {}, data }: HttpClientFailLogInput) {
@@ -115,22 +108,20 @@ export class HttpClientLoggerService {
     const params = {
       ...reqParams,
       sid,
-      module: this.module,
       method,
       url,
       status,
-      body: data ? this.logger.cutOffString(this.logger.stringifyForLog(data)) : undefined,
+      body: data,
       processingTime,
       err,
     };
 
-    if (status < 200 || 500 <= status) {
-      const message = `Receive: ${method} ${url} status:${status} ${processingTime}. Error: ${this.getErrorMessage(err)}`;
-      this.logger.warn(message, params, { functionDepth: 1 });
+    const safeUrl = stripUrlQuery(url);
+    if (status < 200 || status >= 400) {
+      this.pino.warn(params, `Receive: ${method} ${safeUrl} status:${status} ${processingTime}. Error: ${getErrorMessage(err)}`);
       return;
     }
 
-    const message = `Receive: ${method} ${url} status:${status} ${processingTime}`;
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Receive: ${method} ${safeUrl} status:${status} ${processingTime}`);
   }
 }

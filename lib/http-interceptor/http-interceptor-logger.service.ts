@@ -1,5 +1,7 @@
+import type { Logger as PinoLogger } from "pino";
+
 import { CommonLoggerService } from "../common-logger.service";
-import { calcProcessingTime } from "../utils/helper-functions";
+import { calcProcessingTime, getErrorMessage, stripUrlQuery } from "../utils/helper-functions";
 import type { Rid } from "../utils/service.i";
 
 // ----------------------------------------------
@@ -37,53 +39,43 @@ export interface HttpInterceptorFailLogInput {
 
 export class HttpInterceptorLoggerService {
   private readonly module = "http-interceptor";
+  private readonly pino: PinoLogger;
 
-  public constructor(public logger: CommonLoggerService) {}
-
-  private getErrorMessage(err: unknown): string {
-    if (err && typeof err === "object" && "message" in err && typeof err.message === "string") {
-      return err.message;
-    }
-    return "Unknown error";
+  public constructor(public logger: CommonLoggerService) {
+    this.pino = logger.child({ module: this.module });
   }
 
   public request({ rid, method, url, body, headers, queryParams }: HttpInterceptorRequestLogInput) {
-    const message = `Request ${method} ${url}`;
     const params = {
-      module: this.module,
       rid,
       type: "Request" as const,
       method,
       url,
-      body: this.logger.cutOffString(this.logger.stringifyForLog(body)),
+      body,
       headers,
       queryParams,
     };
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Request ${method} ${stripUrlQuery(url)}`);
   }
 
   public response({ rid, startTime, endTime, method, url, status, body, headers }: HttpInterceptorResponseLogInput) {
     const processingTime = calcProcessingTime(startTime, endTime);
-    const message = `Response ${method} ${url} status:${status} ${processingTime}`;
     const params = {
-      module: this.module,
       rid,
       type: "Response" as const,
       method,
       url,
       status,
-      body: this.logger.cutOffString(this.logger.stringifyForLog(body)),
+      body,
       headers,
       processingTime,
     };
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Response ${method} ${stripUrlQuery(url)} status:${status} ${processingTime}`);
   }
 
   public fail({ rid, startTime, endTime, method, url, status, headers, err = {} }: HttpInterceptorFailLogInput) {
     const processingTime = calcProcessingTime(startTime, endTime);
-    const message = `Response ${method} ${url} status:${status} ${processingTime}. Error: ${this.getErrorMessage(err)}`;
     const params = {
-      module: this.module,
       rid,
       type: "Response" as const,
       method,
@@ -93,6 +85,6 @@ export class HttpInterceptorLoggerService {
       processingTime,
       err,
     };
-    this.logger.warn(message, params, { functionDepth: 1 });
+    this.pino.warn(params, `Response ${method} ${stripUrlQuery(url)} status:${status} ${processingTime}. Error: ${getErrorMessage(err)}`);
   }
 }

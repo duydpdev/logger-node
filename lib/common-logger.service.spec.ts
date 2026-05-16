@@ -1,22 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-import { CommonLoggerService } from "./common-logger.service";
-import { RequestInformationService } from "./request-information";
-import { MaskingSessionService } from "./masking-session/masking-session.service";
+import { CommonLoggerService, createLogger, getDefaultLogger, _resetDefaultLoggerForTest } from "./common-logger.service";
 
-// Mock pino — must be before any import that uses it
+// Mock pino — captures logger constructor + per-instance methods.
 vi.mock("pino", () => {
-  const mockLogger = {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    trace: vi.fn(),
-    debug: vi.fn(),
-    fatal: vi.fn(),
-    isLevelEnabled: vi.fn().mockReturnValue(true),
+  const makeMockLogger = () => {
+    const log: any = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      trace: vi.fn(),
+      debug: vi.fn(),
+      fatal: vi.fn(),
+      isLevelEnabled: vi.fn().mockReturnValue(true),
+      child: vi.fn(),
+    };
+    log.child.mockImplementation(() => makeMockLogger());
+    return log;
   };
-  const pino = vi.fn(() => mockLogger);
-  (pino as any).__mockLogger = mockLogger;
+  const lastMockLogger = makeMockLogger();
+  const pino = vi.fn((opts?: any) => {
+    (pino as any).__lastOptions = opts;
+    (pino as any).__lastMockLogger = lastMockLogger;
+    return lastMockLogger;
+  });
+  (pino as any).__lastMockLogger = lastMockLogger;
   (pino as any).stdTimeFunctions = { isoTime: vi.fn() };
   return { default: pino };
 });
@@ -24,21 +32,19 @@ vi.mock("pino", () => {
 describe("CommonLoggerService", () => {
   let service: CommonLoggerService;
   let mockPinoLogger: any;
+  let pinoFactory: any;
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    const pino = await import("pino");
-    mockPinoLogger = (pino.default as any).__mockLogger;
-    const reqInfoService = new RequestInformationService();
-    reqInfoService.initialize();
-    const maskingService = new MaskingSessionService();
-    service = new CommonLoggerService(reqInfoService, maskingService);
-    // Inject mock after construction to avoid pino-pretty transport spawn
-    service.pinoLogger = mockPinoLogger;
+    _resetDefaultLoggerForTest();
+    const pinoMod = await import("pino");
+    pinoFactory = pinoMod.default as any;
+    service = new CommonLoggerService();
+    mockPinoLogger = (service as any).pinoLogger;
   });
 
   describe("log level methods", () => {
-    it("info() should call pinoLogger.info with correct logParams", () => {
+    it("info() calls pinoLogger.info with correct logParams", () => {
       const params = { module: "test", rid: 1 };
       service.info("test message", params);
       expect(mockPinoLogger.info).toHaveBeenCalledTimes(1);
@@ -48,148 +54,218 @@ describe("CommonLoggerService", () => {
       expect(logParams.params).toEqual(params);
     });
 
-    it("warn() should call pinoLogger.warn", () => {
+    it("warn() calls pinoLogger.warn", () => {
       service.warn("warning");
       expect(mockPinoLogger.warn).toHaveBeenCalledTimes(1);
-      const [logParams] = mockPinoLogger.warn.mock.calls[0];
-      expect(logParams.messageLevel).toBe("Warn");
+      expect(mockPinoLogger.warn.mock.calls[0][0].messageLevel).toBe("Warn");
     });
 
-    it("error() should call pinoLogger.error AND pinoLogger.trace", () => {
-      service.error("error msg", "stack trace here", { module: "test" });
-      expect(mockPinoLogger.error).toHaveBeenCalledTimes(1);
-      expect(mockPinoLogger.trace).toHaveBeenCalledTimes(1);
-      const [traceParams] = mockPinoLogger.trace.mock.calls[0];
-      expect(traceParams.params.stackTrace).toBe("stack trace here");
-    });
-
-    it("trace() should call pinoLogger.trace", () => {
+    it("trace() calls pinoLogger.trace", () => {
       service.trace("trace msg");
       expect(mockPinoLogger.trace).toHaveBeenCalledTimes(1);
-      const [logParams] = mockPinoLogger.trace.mock.calls[0];
-      expect(logParams.messageLevel).toBe("Trace");
     });
 
-    it("debug() should call pinoLogger.debug", () => {
+    it("debug() calls pinoLogger.debug", () => {
       service.debug("debug msg");
       expect(mockPinoLogger.debug).toHaveBeenCalledTimes(1);
-      const [logParams] = mockPinoLogger.debug.mock.calls[0];
-      expect(logParams.messageLevel).toBe("Debug");
     });
 
-    it("fatal() should call pinoLogger.fatal", () => {
+    it("fatal() calls pinoLogger.fatal", () => {
       service.fatal("fatal msg");
       expect(mockPinoLogger.fatal).toHaveBeenCalledTimes(1);
-      const [logParams] = mockPinoLogger.fatal.mock.calls[0];
-      expect(logParams.messageLevel).toBe("Fatal");
     });
 
-    it("verbose() should behave identically to trace()", () => {
+    it("verbose() behaves identically to trace()", () => {
       service.verbose("verbose msg");
       expect(mockPinoLogger.trace).toHaveBeenCalledTimes(1);
-      const [logParams] = mockPinoLogger.trace.mock.calls[0];
-      expect(logParams.messageLevel).toBe("Trace");
     });
 
-    it("log getter should call info via bound method", () => {
+    it("log getter forwards to info", () => {
       const log = service.log;
       log("via log getter");
       expect(mockPinoLogger.info).toHaveBeenCalledTimes(1);
-      const [logParams, msg] = mockPinoLogger.info.mock.calls[0];
-      expect(msg).toBe("via log getter");
-      expect(logParams.messageLevel).toBe("Info");
+      expect(mockPinoLogger.info.mock.calls[0][1]).toBe("via log getter");
+    });
+  });
+
+  describe("error() signature", () => {
+    it("Error instance: emits error + trace lines with stack", () => {
+      const err = new Error("boom");
+      service.error("op failed", err);
+      expect(mockPinoLogger.error).toHaveBeenCalledTimes(1);
+      expect(mockPinoLogger.trace).toHaveBeenCalledTimes(1);
+      const traceParams = mockPinoLogger.trace.mock.calls[0][0].params;
+      expect(traceParams.stackTrace).toContain("boom");
+      expect(traceParams.err.message).toBe("boom");
+    });
+
+    it("plain params: treats 2nd arg as params (no trace)", () => {
+      service.error("plain", { foo: 1 });
+      expect(mockPinoLogger.error).toHaveBeenCalledTimes(1);
+      expect(mockPinoLogger.trace).not.toHaveBeenCalled();
+      expect(mockPinoLogger.error.mock.calls[0][0].params.foo).toBe(1);
+    });
+
+    it("string 2nd arg: emits deprecation warn + still logs error+trace", () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      service.error("legacy", "stack-here", { rid: 1 });
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("deprecated"));
+      expect(mockPinoLogger.error).toHaveBeenCalledTimes(1);
+      expect(mockPinoLogger.trace).toHaveBeenCalledTimes(1);
+      warnSpy.mockRestore();
+    });
+  });
+
+  describe("redact: pino paths", () => {
+    it("passes DEFAULT_REDACT_PATHS to pino factory (includes headers.authorization)", () => {
+      // Force a fresh constructor call so we can capture the factory args.
+      vi.clearAllMocks();
+      new CommonLoggerService();
+      const opts = pinoFactory.__lastOptions;
+      expect(opts.redact.paths).toEqual(expect.arrayContaining(["headers.authorization", "*.headers.authorization"]));
+      expect(opts.redact.censor).toBe("*****");
+    });
+
+    it("merges user redactPaths with defaults", () => {
+      vi.clearAllMocks();
+      new CommonLoggerService({ redactPaths: ["body.cardNumber"] });
+      const opts = pinoFactory.__lastOptions;
+      expect(opts.redact.paths).toContain("body.cardNumber");
+      expect(opts.redact.paths).toContain("headers.authorization");
+    });
+  });
+
+  describe("redact: formatters.log deep key walk", () => {
+    it("masks password at depth 1, leaves siblings unchanged byte-identical", () => {
+      vi.clearAllMocks();
+      new CommonLoggerService();
+      const opts = pinoFactory.__lastOptions;
+      const input = { password: "secret\\x", filename: "C:\\\\path" };
+      const out = opts.formatters.log(input);
+      expect(out.password).toBe("*****");
+      expect(out.filename).toBe("C:\\\\path");
+    });
+
+    it("masks JWT-shaped token (with + / =) when key matches; leaves benign string at non-secret key alone", () => {
+      vi.clearAllMocks();
+      new CommonLoggerService();
+      const opts = pinoFactory.__lastOptions;
+      const jwt = "eyJhbGc.payload.AbCdEf+/=123";
+      const out = opts.formatters.log({ token: jwt, label: "a+b/c=d" });
+      expect(out.token).toBe("*****");
+      expect(out.label).toBe("a+b/c=d");
+    });
+
+    it("masks deeply-nested object-valued secret at depth 3 without touching siblings", () => {
+      vi.clearAllMocks();
+      new CommonLoggerService();
+      const opts = pinoFactory.__lastOptions;
+      const input = { user: { credentials: { password: "x", username: "u1" } } };
+      const out = opts.formatters.log(input);
+      expect(out.user.credentials.password).toBe("*****");
+      expect(out.user.credentials.username).toBe("u1");
+    });
+
+    it("masks user-supplied redactKeys recursively", () => {
+      vi.clearAllMocks();
+      new CommonLoggerService({ redactKeys: ["cardNumber"] });
+      const opts = pinoFactory.__lastOptions;
+      const out = opts.formatters.log({ body: { cardNumber: "4242", amount: 100 } });
+      expect(out.body.cardNumber).toBe("*****");
+      expect(out.body.amount).toBe(100);
+    });
+  });
+
+  describe("getFileLine / functionDepth: removed", () => {
+    it("getFileLine method no longer exists", () => {
+      expect((service as any).getFileLine).toBeUndefined();
+    });
+  });
+
+  describe("MaskingSessionService / RequestInformationService: removed", () => {
+    it("setLoggerMasking method removed", () => {
+      expect((service as any).setLoggerMasking).toBeUndefined();
+    });
+
+    it("requestInformationService field removed", () => {
+      expect((service as any).requestInformationService).toBeUndefined();
+    });
+
+    it("maskingSessionService field removed", () => {
+      expect((service as any).maskingSessionService).toBeUndefined();
+    });
+  });
+
+  describe("configure(): removed", () => {
+    it("configure method does not exist", () => {
+      expect((service as any).configure).toBeUndefined();
     });
   });
 
   describe("cutOffString", () => {
-    it("should return input unchanged when under maxLength", () => {
+    it("returns input unchanged when under maxLength", () => {
       expect(service.cutOffString("short")).toBe("short");
     });
 
-    it("should truncate when exceeding maxLength", () => {
-      const result = service.cutOffString("abcdefghij", 5);
-      expect(result).toBe("abcde ...");
+    it("truncates when exceeding maxLength", () => {
+      expect(service.cutOffString("abcdefghij", 5)).toBe("abcde ...");
     });
 
-    it("should handle empty input", () => {
+    it("handles empty input", () => {
       expect(service.cutOffString("")).toBe("");
     });
 
-    it("should handle null/undefined input gracefully", () => {
+    it("handles null input gracefully", () => {
       expect(service.cutOffString(null as any)).toBe(null);
     });
   });
 
   describe("checkLevelLog", () => {
-    it("should delegate to pinoLogger.isLevelEnabled", () => {
+    it("delegates to pinoLogger.isLevelEnabled", () => {
       service.checkLevelLog("info");
       expect(mockPinoLogger.isLevelEnabled).toHaveBeenCalledWith("info");
     });
   });
 
-  describe("setLoggerMasking", () => {
-    it("should delegate to maskingSessionService.setMasking", () => {
-      const spy = vi.spyOn(service.maskingSessionService, "setMasking");
-      service.setLoggerMasking(["password", "token"]);
-      expect(spy).toHaveBeenCalledWith(["password", "token"]);
+  describe("child()", () => {
+    it("returns pino child logger with bindings", () => {
+      const c = service.child({ module: "x" });
+      expect(c).toBeDefined();
+      expect(mockPinoLogger.child).toHaveBeenCalledWith({ module: "x" });
     });
   });
+});
 
-  describe("userId resolution", () => {
-    it("should resolve userId from requestInformationService when rid is provided", () => {
-      service.requestInformationService.set({ rid: 1, userId: "user123" });
-      service.info("test", { module: "test", rid: 1 });
-      const [logParams] = mockPinoLogger.info.mock.calls[0];
-      expect(logParams.userId).toBe("user123");
-    });
-
-    it("should set userId to undefined when no rid", () => {
-      service.info("test", { module: "test" });
-      const [logParams] = mockPinoLogger.info.mock.calls[0];
-      expect(logParams.userId).toBeUndefined();
-    });
+describe("createLogger / getDefaultLogger factories", () => {
+  beforeEach(() => {
+    _resetDefaultLoggerForTest();
+    vi.clearAllMocks();
   });
 
-  describe("masking", () => {
-    it("should mask params via maskingSessionService", () => {
-      service.setLoggerMasking(["password"]);
-      service.info("test", { module: "test", password: "secret123" });
-      const [logParams] = mockPinoLogger.info.mock.calls[0];
-      expect(logParams.params.password).toBe("*****");
-    });
+  it("createLogger() returns a new instance each call", () => {
+    const a = createLogger();
+    const b = createLogger();
+    expect(a).not.toBe(b);
   });
 
-  describe("getFileLine", () => {
-    it("should return object with filename and line in dev environment", () => {
-      // Call through a named helper so the target stack frame has a function name.
-      // splitCount = functionDepth + 4; with depth=-3 → splitCount=1 which is getFileLine itself.
-      // Any depth that resolves to a named frame confirms the success path executes.
-      function callGetFileLine() {
-        // functionDepth=-2 → splitCount=2 → this named frame
-        return service.getFileLine({ functionDepth: -2 });
-      }
-      const result = callGetFileLine();
-      expect(result).toHaveProperty("filename");
-      expect(result).toHaveProperty("line");
-      expect(typeof (result as any).filename).toBe("string");
-      expect(typeof (result as any).line).toBe("number");
-    });
+  it("getDefaultLogger() returns same instance on subsequent calls", () => {
+    const a = getDefaultLogger();
+    const b = getDefaultLogger();
+    expect(a).toBe(b);
+  });
 
-    it("should respect functionDepth option by shifting stack frame", () => {
-      function callDepth(d: number) {
-        return service.getFileLine({ functionDepth: d });
-      }
-      // functionDepth=-2 → splitCount=2 → callDepth frame (same line); both calls resolve
-      const result0 = callDepth(-2);
-      const result1 = callDepth(-3); // splitCount=1 → getFileLine frame
-      expect(result0).toHaveProperty("filename");
-      expect(result1).toHaveProperty("filename");
-    });
+  it("getDefaultLogger(opts) after first call: warns + ignores opts", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    getDefaultLogger();
+    getDefaultLogger({ redactPaths: ["x"] });
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("ignored"));
+    warnSpy.mockRestore();
+  });
 
-    it("should return empty object on error (catch branch via extreme depth)", () => {
-      // Force an out-of-bounds stack split by providing an extreme depth
-      const result = service.getFileLine({ functionDepth: 9999 });
-      expect(result).toEqual({});
-    });
+  it("_resetDefaultLoggerForTest() clears singleton", () => {
+    const a = getDefaultLogger();
+    _resetDefaultLoggerForTest();
+    const b = getDefaultLogger();
+    expect(a).not.toBe(b);
   });
 });

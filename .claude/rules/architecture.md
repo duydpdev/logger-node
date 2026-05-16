@@ -6,81 +6,87 @@ globs:
 
 # Architecture Rules
 
-## Two Logger Archetypes
+## Two specialized-logger archetypes
 
-All specialized loggers in `lib/` belong to one of two archetypes.
+All `*LoggerService` classes in `lib/` belong to one of two archetypes. Each one wraps `CommonLoggerService` via a pino child logger bound with `{ module: "<directory-name>" }` — the `module` is NOT passed per-call.
 
-### Client Logger (`*-client`)
-
-Used for **outbound** calls (HTTP, FTP, DB, etc.).
+### Client logger (`*-client`) — outbound calls
 
 ```typescript
+import type { Logger as PinoLogger } from "pino";
+import { CommonLoggerService } from "../common-logger.service";
+import { calcProcessingTime, getErrorMessage, stripUrlQuery } from "../utils/helper-functions";
+
 export class ExampleClientLoggerService {
-  public constructor(public logger: CommonLoggerService) {}
+  private readonly module = "example-client";
+  private readonly pino: PinoLogger;
 
-  public request(reqParams: RequestParams, sid: number, /* protocol args */) {
-    const params = { module: "example-client", ...reqParams, sid, /* ... */ };
-    this.logger.info("Send ...", params, { functionDepth: 1 });
+  public constructor(public logger: CommonLoggerService) {
+    this.pino = logger.child({ module: this.module });
   }
 
-  public success(reqParams: RequestParams, sid: number, startTime: number, endTime: number, /* protocol args */, response: any) {
-    const processingTime = `${endTime - startTime}ms`;
-    const params = { module: "example-client", ...reqParams, sid, processingTime, /* ... */ };
-    this.logger.info("Receive ... " + processingTime, params, { functionDepth: 1 });
+  public request(input: { /* … */ }) {
+    this.pino.info({ /* params */ }, `Send …`);
   }
 
-  public fail(reqParams: RequestParams, sid: number, startTime: number, endTime: number, /* protocol args */, err: any = {}) {
-    const processingTime = `${endTime - startTime}ms`;
-    const params = { module: "example-client", ...reqParams, sid, processingTime, err };
-    this.logger.warn("Receive ... Error: " + err?.message, params, { functionDepth: 1 });
+  public success(input: { /* startTime, endTime, … */ }) {
+    const processingTime = calcProcessingTime(input.startTime, input.endTime);
+    this.pino.info({ /* params, processingTime */ }, `Receive … ${processingTime}`);
+  }
+
+  public fail(input: { /* err, … */ }) {
+    const processingTime = calcProcessingTime(input.startTime, input.endTime);
+    this.pino.warn({ /* params, err, processingTime */ }, `Receive … Error: ${getErrorMessage(input.err)}`);
   }
 }
 ```
 
-The canonical method names are `request`, `success`, `fail`. Note: `db-client` uses `requestQuery`/`successQuery` and `kafka-client`/`mqtt-client` use `publish` — these are intentional pre-existing variants. New client loggers should follow `request/success/fail` unless the protocol requires otherwise.
+Canonical method names: `request`, `success`, `fail`. Variants are acceptable only when the protocol genuinely requires it (e.g. `publish` for fire-and-forget). New protocols should default to `request/success/fail`.
 
-### Interceptor Logger (`*-interceptor`)
-
-Used for **inbound** calls (HTTP interceptor, Kafka consumer, MQTT subscriber, etc.).
+### Interceptor logger (`*-interceptor`) — inbound calls
 
 ```typescript
-export class ExampleInterceptorLoggerService {
-  public constructor(public logger: CommonLoggerService) {}
+public request(input: …) {
+  this.pino.info({ /* params */ }, `Receive enter. …`);
+}
 
-  public request(rid: Rid, /* protocol args */) {
-    const params = { module: "example-interceptor", rid, /* ... */ };
-    this.logger.info("Receive enter. ...", params, { functionDepth: 1 });
-  }
+public response(input: …) {
+  const processingTime = calcProcessingTime(input.startTime, input.endTime);
+  this.pino.info({ /* params, processingTime */ }, `Receive exit. … ${processingTime}`);
+}
 
-  public response(rid: Rid, startTime: number, endTime: number, /* protocol args */) {
-    const processingTime = `${endTime - startTime}ms`;
-    const params = { module: "example-interceptor", rid, processingTime, /* ... */ };
-    this.logger.info("Receive exit. ... " + processingTime, params, { functionDepth: 1 });
-  }
-
-  public fail(rid: Rid, startTime: number, endTime: number, /* protocol args */, err: any = {}) {
-    const processingTime = `${endTime - startTime}ms`;
-    const params = { module: "example-interceptor", rid, processingTime, err };
-    this.logger.warn("Receive exit. ... Error: " + err?.message, params, { functionDepth: 1 });
-  }
+public fail(input: …) {
+  const processingTime = calcProcessingTime(input.startTime, input.endTime);
+  this.pino.warn({ /* params, err, processingTime */ }, `Receive exit. … Error: ${getErrorMessage(input.err)}`);
 }
 ```
-
-Message wording should reflect enter/exit semantics appropriate to the protocol. Exact phrasing may vary.
 
 ## Rules
 
-- Every specialized logger MUST wrap `CommonLoggerService` — no direct `console` usage in service files
-- `module` field in params MUST match the directory name exactly (e.g. directory `http-client` → `module: "http-client"`)
-- Every new logger file MUST have a corresponding `export *` added to `lib/index.ts`
-- `processingTime` MUST be computed as `` `${endTime - startTime}ms` `` in all `success`/`response`/`fail` methods
+- Every specialized logger MUST wrap `CommonLoggerService` and create a pino child logger in its constructor — no direct `console` usage in service files.
+- The `module` value in `logger.child({ module })` MUST match the directory name (e.g. `http-client/` → `module: "http-client"`).
+- Every new logger directory MUST add an `index.ts` barrel and a corresponding re-export in `lib/index.ts`.
+- `processingTime` MUST be computed as `` `${endTime - startTime}ms` `` (helper: `calcProcessingTime`).
+- Pass payload/body objects **raw** — never pre-stringify with `JSON.stringify` before handing to the logger. Pino + redact walk objects, not strings.
+- URLs interpolated into `msg` MUST go through `stripUrlQuery(url)` to avoid query-string token leaks. Keep the full URL in structured `params.url`.
+- Use the shared `getErrorMessage(err)` from `utils/helper-functions` — don't duplicate the helper inside service files.
 
-## Log Output Format
+## Log line shape
 
-Produced by `CommonLoggerService._log()`:
+Pino-emitted JSON looks like:
 
+```json
+{
+  "level": 30,
+  "time": "2026-05-16T17:00:00.000Z",
+  "module": "http-client",
+  "rid": "uuid",
+  "messageLevel": "Info",
+  "params": { "method": "GET", "url": "/api", "body": { /* raw object */ } },
+  "msg": "Send GET /api"
+}
 ```
-{timestamp}    [{level}] [{module}][{rid}][{sid}] {message}    {JSON.stringify(logParams)}
-```
 
-where `logParams` includes: `messageLevel`, `filename`, `line`, `params` (masked by `MaskingSessionService`), `userId`.
+- `module` is a top-level child-logger binding — **observability queries target `.module`, not `.params.module`**.
+- `params` is the per-call structured payload (post-redact).
+- URL query strings are stripped from `msg`; full URL stays in `params.url` (mask via `redactPaths` if needed).

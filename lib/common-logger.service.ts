@@ -1,43 +1,63 @@
 import pino from "pino";
-import type { Level } from "pino";
+import type { Level, Logger as PinoLogger } from "pino";
 
-import { LogOptions, BaseLogParams, LoggerConfigOptions } from "./common-logger.service.i";
-import { RequestInformationService } from "./request-information";
-import { MaskingSessionService } from "./masking-session/masking-session.service";
+import { BaseLogParams, LoggerConfigOptions } from "./common-logger.service.i";
+import { RequestContextService } from "./request-context/request-context.service";
+import { deepRedactByKey } from "./utils/helper-functions";
 
 // ------------------------------------------------------------------------------------------------
 
-const isDev = process.env.NODE_ENV !== "production";
+export const DEFAULT_REDACT_PATHS: readonly string[] = [
+  "headers.authorization",
+  "headers.cookie",
+  "headers['set-cookie']",
+  "headers['proxy-authorization']",
+  "headers['x-api-key']",
+  "*.headers.authorization",
+  "*.headers.cookie",
+  "*.headers['set-cookie']",
+  "*.headers['proxy-authorization']",
+  "*.headers['x-api-key']",
+  "*.*.headers.authorization",
+  "*.*.headers.cookie",
+  "*.*.headers['set-cookie']",
+  "*.*.headers['proxy-authorization']",
+  "*.*.headers['x-api-key']",
+];
+
+export const DEFAULT_REDACT_KEYS: readonly string[] = ["password", "token", "accessToken", "secret", "apiKey"];
+
+const DEFAULT_PRETTY_OPTIONS = {
+  colorize: true,
+  translateTime: "yyyy-mm-dd HH:MM:ss.l",
+  ignore: "pid,hostname",
+};
 
 export class CommonLoggerService {
-  public pinoLogger: pino.Logger;
+  public readonly pinoLogger: PinoLogger;
+  private readonly _isDev: boolean;
 
-  private static readonly DEFAULT_PRETTY_OPTIONS = {
-    colorize: true,
-    translateTime: "yyyy-mm-dd HH:MM:ss.l",
-    ignore: "pid,hostname",
-  };
-
-  constructor(
-    public requestInformationService: RequestInformationService,
-    public maskingSessionService: MaskingSessionService,
-  ) {
-    this.pinoLogger = this._buildPinoLogger();
-  }
-
-  public configure(options: LoggerConfigOptions): void {
+  constructor(options: LoggerConfigOptions = {}) {
+    this._isDev = process.env.NODE_ENV !== "production";
     this.pinoLogger = this._buildPinoLogger(options);
   }
 
-  private _buildPinoLogger(options: LoggerConfigOptions = {}): pino.Logger {
+  private _buildPinoLogger(options: LoggerConfigOptions): PinoLogger {
+    const redactKeys = [...DEFAULT_REDACT_KEYS, ...(options.redactKeys ?? [])];
+    const redactPaths = [...DEFAULT_REDACT_PATHS, ...(options.redactPaths ?? [])];
+
     return pino({
-      level: process.env.LOG_LEVEL || "info",
+      level: options.level || process.env.LOG_LEVEL || "info",
       timestamp: pino.stdTimeFunctions.isoTime,
-      ...(isDev && {
+      redact: { paths: redactPaths, censor: "*****" },
+      formatters: {
+        log: (obj) => deepRedactByKey(obj, redactKeys),
+      },
+      ...(this._isDev && {
         transport: {
           target: "pino-pretty",
           options: {
-            ...CommonLoggerService.DEFAULT_PRETTY_OPTIONS,
+            ...DEFAULT_PRETTY_OPTIONS,
             ...options.prettyPrint,
           },
         },
@@ -58,51 +78,61 @@ export class CommonLoggerService {
     return value;
   }
 
-  private _emit(level: Level, msg: string, params: BaseLogParams, options: LogOptions = {}) {
+  private _emit(level: Level, msg: string, params: BaseLogParams) {
+    const ctx = RequestContextService.getStore();
+    const rid = params.rid ?? ctx?.rid;
     const serialized = this._serializeErrors(params) as BaseLogParams;
     const logParams = {
       messageLevel: level.charAt(0).toUpperCase() + level.slice(1),
-      ...this.getFileLine(options),
-      params: this.maskingSessionService.getMasking(serialized),
-      userId: params.rid ? this.requestInformationService.get(params.rid).userId : undefined,
+      ...(rid !== undefined ? { rid } : {}),
+      params: serialized,
     };
     this.pinoLogger[level](logParams, msg);
   }
 
-  public info(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("info", msg, safeParams, options);
+  public info(msg: string, params?: BaseLogParams) {
+    this._emit("info", msg, params ?? {});
   }
 
-  public warn(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("warn", msg, safeParams, options);
+  public warn(msg: string, params?: BaseLogParams) {
+    this._emit("warn", msg, params ?? {});
   }
 
-  public error(msg: string, stackTrace?: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("error", msg, safeParams, options);
-    this._emit("trace", msg, { ...safeParams, stackTrace }, options);
+  public error(msg: string, errOrParams?: Error | string | BaseLogParams, params?: BaseLogParams) {
+    let err: { name: string; message: string; stack?: string } | undefined;
+    let mergedParams: BaseLogParams = params ?? {};
+
+    if (errOrParams instanceof Error) {
+      err = { name: errOrParams.name, message: errOrParams.message, stack: errOrParams.stack };
+    } else if (typeof errOrParams === "string") {
+      console.warn("[logger] error(msg, stackTrace: string) is deprecated — pass an Error instance instead");
+      const synthetic = new Error(errOrParams);
+      err = { name: synthetic.name, message: synthetic.message, stack: errOrParams };
+    } else if (errOrParams && typeof errOrParams === "object") {
+      mergedParams = errOrParams as BaseLogParams;
+    }
+
+    const errorParams: BaseLogParams = err ? { ...mergedParams, err } : mergedParams;
+    this._emit("error", msg, errorParams);
+    if (err?.stack) {
+      this._emit("trace", msg, { ...errorParams, stackTrace: err.stack });
+    }
   }
 
-  public trace(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("trace", msg, safeParams, options);
+  public trace(msg: string, params?: BaseLogParams) {
+    this._emit("trace", msg, params ?? {});
   }
 
-  public debug(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("debug", msg, safeParams, options);
+  public debug(msg: string, params?: BaseLogParams) {
+    this._emit("debug", msg, params ?? {});
   }
 
-  public fatal(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("fatal", msg, safeParams, options);
+  public fatal(msg: string, params?: BaseLogParams) {
+    this._emit("fatal", msg, params ?? {});
   }
 
-  public verbose(msg: string, params?: BaseLogParams, options: LogOptions = {}) {
-    const safeParams = params ?? {};
-    this._emit("trace", msg, safeParams, options);
+  public verbose(msg: string, params?: BaseLogParams) {
+    this._emit("trace", msg, params ?? {});
   }
 
   public stringifyForLog(input: unknown): string {
@@ -118,23 +148,6 @@ export class CommonLoggerService {
     return this.info.bind(this);
   }
 
-  public getFileLine(options: LogOptions = {}): { filename?: string; line?: number } {
-    if (!isDev) return {};
-    try {
-      const splitCount = (options.functionDepth ?? 0) + 4; // +4: Error / getFileLine / _emit / publicMethod
-      const stack = new Error().stack;
-      const frame = stack ? stack.split(/\n +at /)[splitCount].trim() : "";
-      const match = frame.match(/\(([^)]+)\)/);
-      const component = match ? match[1] : "";
-      return {
-        filename: component.replace(process.cwd(), "").substring(1).split(":")[0],
-        line: Number(component.split(":")[1]),
-      };
-    } catch {
-      return {};
-    }
-  }
-
   public cutOffString(input: string, maxLength = 1_000_000): string {
     try {
       if (!input || input.length < maxLength) return input;
@@ -148,9 +161,32 @@ export class CommonLoggerService {
     return this.pinoLogger.isLevelEnabled(level);
   }
 
-  public setLoggerMasking(params: string[] = []) {
-    this.maskingSessionService.setMasking(params);
+  public child(bindings: Record<string, unknown>): PinoLogger {
+    return this.pinoLogger.child(bindings);
   }
 }
 
-export const commonLogger = new CommonLoggerService(new RequestInformationService(), new MaskingSessionService());
+// ------------------------------------------------------------------------------------------------
+// Factories
+
+export function createLogger(options: LoggerConfigOptions = {}): CommonLoggerService {
+  return new CommonLoggerService(options);
+}
+
+let _defaultLogger: CommonLoggerService | undefined;
+
+export function getDefaultLogger(options?: LoggerConfigOptions): CommonLoggerService {
+  if (_defaultLogger) {
+    if (options && Object.keys(options).length > 0) {
+      console.warn("[logger] getDefaultLogger() options ignored — logger already initialized");
+    }
+    return _defaultLogger;
+  }
+  _defaultLogger = createLogger(options ?? {});
+  return _defaultLogger;
+}
+
+/** Test-only: reset the default logger between test runs. */
+export function _resetDefaultLoggerForTest(): void {
+  _defaultLogger = undefined;
+}

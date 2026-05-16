@@ -1,8 +1,6 @@
 import type { Rid } from "./utils/service.i";
 
-export interface LogOptions {
-  functionDepth?: number;
-}
+export type LogOptions = Record<string, never>;
 
 export interface PrettyPrintOptions {
   /** Apply ANSI color codes to output. Default: true */
@@ -27,20 +25,33 @@ export interface PrettyPrintOptions {
 
 export interface LoggerConfigOptions {
   prettyPrint?: PrettyPrintOptions;
+  /**
+   * Pino JSONPath redact paths. Single-level wildcard only ('*.headers.authorization').
+   * Merged with DEFAULT_REDACT_PATHS (HTTP secret headers at depths 1-3).
+   */
+  redactPaths?: string[];
+  /**
+   * Key names to recursively redact at any depth. Merged with DEFAULT_REDACT_KEYS
+   * (password, token, accessToken, secret, apiKey). Case-insensitive.
+   */
+  redactKeys?: string[];
+  /** Override the log level (otherwise reads from LOG_LEVEL env var, default "info"). */
+  level?: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 }
 
 export interface BaseLogParams {
   rid?: Rid;
   sid?: number;
+  /** @deprecated module is now attached automatically by child loggers; setting it per-call is ignored. */
   module?: string;
   [key: string]: unknown;
 }
 
 export interface ClientLogParams extends BaseLogParams {
-  module: string;
+  module?: string;
   method: string;
   url?: string;
-  body?: string;
+  body?: unknown;
   status?: number;
   processingTime?: string;
   headers?: object;
@@ -49,11 +60,11 @@ export interface ClientLogParams extends BaseLogParams {
 }
 
 export interface InterceptorLogParams extends BaseLogParams {
-  module: string;
+  module?: string;
   type?: "Request" | "Response";
   method: string;
   url: string;
-  body?: string;
+  body?: unknown;
   status?: number;
   processingTime?: string;
   headers?: object;

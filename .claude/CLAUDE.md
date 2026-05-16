@@ -6,87 +6,83 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Build
-yarn build          # Clean, compile TypeScript, copy type definitions
-yarn build:tsc      # TypeScript compilation only (no clean)
+yarn build              # tsc check + vite library bundle (ESM + CJS + .d.ts)
 
 # Test
-yarn test           # Jest in watch mode
-yarn test:ci        # Jest in CI mode (single-threaded, with coverage)
+yarn test               # vitest run (single shot)
+yarn test:watch         # vitest watch mode
+yarn test:coverage      # vitest run with v8 coverage report
 
 # Lint / Format
-yarn lint           # ESLint check on lib/**/*.ts
-yarn format:eslint  # ESLint with auto-fix
+yarn lint               # ESLint check
+yarn lint:fix           # ESLint auto-fix
+yarn prettier:fix       # Prettier auto-fix
 
 # Release
-yarn release        # Full pipeline: clear → lint → test:ci → build
+yarn release            # semantic-release
 ```
 
 Single test file:
 
 ```bash
-npx jest lib/path/to/file.spec.ts
+npx vitest run lib/path/to/file.spec.ts
 ```
 
-Coverage threshold is **80%** for statements, branches, functions, and lines (enforced in CI).
+Coverage threshold is **80%** for statements, branches, functions, and lines (enforced in `vitest.config.ts`).
 
 ## Architecture
 
-TypeScript logger library. Source in `lib/`, built output in `dist/`. Yarn 1 (classic).
+TypeScript logger library. Source in `lib/`, built output in `dist/`. Yarn 4 (PnP).
 
-### Core Services
+### Core services
 
-**`CommonLoggerService`** (`lib/common-logger.service.ts`) — Central logger. Reads `LOG_LEVEL` env var (`trace|debug|info|warn|error|fatal`) to filter output. Formats structured log lines via `_log()`:
+**`CommonLoggerService`** (`lib/common-logger.service.ts`) — Wraps a `pino` instance. Construction-time-only config (no `configure()` method). Materialized via `createLogger(opts)` (preferred) or `getDefaultLogger(opts)` (first-call-wins singleton).
 
-```
-{timestamp}    [{level}] [{module}][{rid}][{sid}] {message}    {JSON.stringify(logParams)}
-```
+Key methods: `info/warn/error/trace/debug/fatal/verbose`. `error()` accepts `Error | string | BaseLogParams` as the 2nd arg; string is a DEV.5 deprecation bridge that synthesizes an Error and logs a deprecation warn.
 
-`logParams` wraps every call: `{ messageLevel, filename, line, params (masked), userId }`.
+Helper methods on the service:
+- `child(bindings)` — returns a pino child logger (used by specialized loggers)
+- `cutOffString(input, maxLength?)` — string truncation
+- `checkLevelLog(level)` — delegate to `pinoLogger.isLevelEnabled`
+- `stringifyForLog(input)` — defensive `JSON.stringify`
 
-Key methods: `info/warn/error/trace/debug/fatal/verbose`. The `error()` method also emits a second `trace`-level line with the stack trace.
+Redaction is two-layer:
+1. **pino `redact.paths`** — JSONPath, single-level wildcard. Defaults cover `headers.authorization`/`cookie`/`set-cookie`/`proxy-authorization`/`x-api-key` at depths 1–3.
+2. **`formatters.log` deep walk** — recursive key-name match (`deepRedactByKey`). Defaults: `password`, `token`, `accessToken`, `secret`, `apiKey`. Caller-supplied keys/paths are **merged** with defaults.
 
-Helper methods used in specialized loggers:
-- `cutOffString(input, maxLength?)` — truncates strings to prevent log bloat (default 1,000,000 chars)
-- `getFileLine(functionDepth?)` — captures call-site filename/line via stack inspection; depth matters
-- `setLoggerMasking(params)` — delegates to `MaskingSessionService`
+**`RequestContextService`** (`lib/request-context/`) — `AsyncLocalStorage`-backed. Holds `{ rid, userId? }`. `accessToken` is intentionally NOT supported (leak risk). `userId` is NOT auto-injected into log params — caller must pass via `params.userId` if logged. `generateRid()` returns `crypto.randomUUID()`.
 
-**`RequestInformationService`** (`lib/request-information/`) — Static map keyed by `Rid` (`number | string`) storing `{ rid, userId, accessToken }` per request. IDs are cyclic counters (1–99,999,999) with optional string prefix. Used by `CommonLoggerService` to resolve `userId` for log params.
+### Specialized loggers
 
-**`MaskingSessionService`** (`lib/masking-session/`) — Masks sensitive fields in log params. Call `setMasking(keyNames[])` once at startup; `getMasking(params)` redacts matched keys with `*****` using regex (handles nested JSON strings too). Note: `body` is explicitly excluded from the masking key list.
-
-### Specialized Loggers
-
-Each lives in its own directory under `lib/` and wraps `CommonLoggerService`:
+Each lives in its own directory under `lib/` and wraps `CommonLoggerService` via a pino child logger bound with `{ module: "<directory-name>" }`. `module` appears as **top-level** field in JSON output (sibling of `level`/`time`/`msg`).
 
 | Directory | Class | Pattern |
 |---|---|---|
 | `http-client/` | `HttpClientLoggerService` | `request / success / fail` |
-| `ftp-client/` | `FtpClientLoggerService` | `request / success / fail` |
-| `db-client/` | `DbClientLoggerService` | `requestQuery / successQuery / failQuery` (variant) |
-| `kafka-client/` | `KafkaClientLoggerService` | `publish` (variant) |
-| `mqtt-client/` | `MqttClientLoggerService` | `publish` (variant) |
 | `http-interceptor/` | `HttpInterceptorLoggerService` | `request / response / fail` |
-| `kafka-interceptor/` | `KafkaInterceptorLoggerService` | `request / response / fail` |
-| `mqtt-interceptor/` | `MqttInterceptorLoggerService` | `request / response / fail` |
+| `rabbitmq-client/` | `RabbitMQClientLoggerService` | `publish` |
+| `rabbitmq-interceptor/` | `RabbitMQInterceptorLoggerService` | `request / response / fail` |
 
-**Client loggers** (`*-client`) handle outbound calls — `success`/`fail` compute `processingTime = \`${endTime - startTime}ms\``.
+**Client loggers** log outbound calls — `success`/`fail` compute `processingTime`. **Interceptor loggers** log inbound — `request` on enter, `response` on exit. URLs in `msg` are scrubbed via `stripUrlQuery()`; full URL retained in `params.url`.
 
-**Interceptor loggers** (`*-interceptor`) handle inbound calls — `request` logs enter, `response` logs exit, both compute `processingTime`.
+### `@UseLogger` decorator
 
-All specialized loggers use `logger.warn` for `fail` and `logger.info` for all other methods.
+`lib/use-logger/use-logger.decorator.ts`. Wraps class methods with enter/exit/error logs. Resolves logger via `getDefaultLogger()` per-call (or via `options.logger` override). Args are stringified through `stringifyForLog` + truncated to 1KB — secrets still get masked by the redact layer.
 
 ### Exports
 
-`lib/index.ts` is the single public entry point. Every new logger must be exported from it. Note: `lib/ibm-cos/` is referenced in `index.ts` but the directory does not exist — dangling export, do not fix without investigating.
+`lib/index.ts` is the single public entry. Re-exports from folder barrels (`./http-client` etc.), never from leaf files.
 
-## Code Style
+## Code style
 
-- **Prettier**: double quotes, 140-char line width, trailing commas, LF endings (`.prettierrc`)
-- **ESLint**: NestJS plugin + `@typescript-eslint`; run `yarn format:eslint` to auto-fix
-- Pre-commit hook runs lint-staged (Prettier + ESLint auto-fix)
+- **Prettier:** double quotes, 140-char line width, trailing commas, LF endings
+- **ESLint:** `@eslint/js` + `@typescript-eslint`. Run `yarn lint:fix` to auto-fix
+- Pre-commit hook runs `lint-staged`
 - Interface files named `*.i.ts`, co-located with their implementation
+- `import type` for type-only imports
 
-## Detailed Rules
+## Detailed rules
 
 @.claude/rules/architecture.md
 @.claude/rules/coding-standards.md
+@.claude/rules/lessons.md

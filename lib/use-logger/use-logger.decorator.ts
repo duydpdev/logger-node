@@ -1,6 +1,7 @@
-import { commonLogger } from "../common-logger.service";
+import { getDefaultLogger } from "../common-logger.service";
+import type { CommonLoggerService } from "../common-logger.service";
 import { RequestContextService } from "../request-context/request-context.service";
-import { calcProcessingTime } from "../utils/helper-functions";
+import { calcProcessingTime, stripControlChars } from "../utils/helper-functions";
 
 import type { UseLoggerOptions } from "./use-logger.i";
 
@@ -11,12 +12,15 @@ interface ClassTarget {
   prototype: object;
 }
 
-function wrapMethod(moduleName: string, methodName: string, originalFn: AnyFn): AnyFn {
+function wrapMethod(injectedLogger: CommonLoggerService | undefined, moduleName: string, methodName: string, originalFn: AnyFn): AnyFn {
   return function (this: unknown, ...args: unknown[]) {
+    const logger = injectedLogger ?? getDefaultLogger();
     const rid = RequestContextService.getRid();
-    const logParams = { module: moduleName, rid };
+    // Pass args as raw array so pino redact + formatters.log walk it. Pre-stringifying
+    // would bypass key-based redaction (RT1 anti-pattern).
+    const baseParams = { module: moduleName, rid, args };
 
-    commonLogger.info(`${methodName} call.`, logParams, { functionDepth: 1 });
+    logger.info(`${methodName} call.`, baseParams);
     const startTime = Date.now();
 
     let result: unknown;
@@ -24,12 +28,8 @@ function wrapMethod(moduleName: string, methodName: string, originalFn: AnyFn): 
       result = originalFn.apply(this, args);
     } catch (err: unknown) {
       const processingTime = calcProcessingTime(startTime, Date.now());
-      const errMessage = err instanceof Error ? err.message : String(err);
-      commonLogger.warn(
-        `${methodName} failed. ${processingTime} ${errMessage}`,
-        { ...logParams, processingTime, err },
-        { functionDepth: 1 },
-      );
+      const errMessage = stripControlChars(err instanceof Error ? err.message : String(err));
+      logger.warn(`${methodName} failed. ${processingTime} ${errMessage}`, { ...baseParams, processingTime, err });
       throw err;
     }
 
@@ -37,36 +37,32 @@ function wrapMethod(moduleName: string, methodName: string, originalFn: AnyFn): 
       return (result as Promise<unknown>).then(
         (value) => {
           const processingTime = calcProcessingTime(startTime, Date.now());
-          commonLogger.info(`${methodName} done. ${processingTime}`, { ...logParams, processingTime }, { functionDepth: 1 });
+          logger.info(`${methodName} done. ${processingTime}`, { ...baseParams, processingTime });
           return value;
         },
         (err: unknown) => {
           const processingTime = calcProcessingTime(startTime, Date.now());
-          const errMessage = err instanceof Error ? err.message : String(err);
-          commonLogger.warn(
-            `${methodName} failed. ${processingTime} ${errMessage}`,
-            { ...logParams, processingTime, err },
-            { functionDepth: 1 },
-          );
+          const errMessage = stripControlChars(err instanceof Error ? err.message : String(err));
+          logger.warn(`${methodName} failed. ${processingTime} ${errMessage}`, { ...baseParams, processingTime, err });
           throw err;
         },
       );
     }
 
     const processingTime = calcProcessingTime(startTime, Date.now());
-    commonLogger.info(`${methodName} done. ${processingTime}`, { ...logParams, processingTime }, { functionDepth: 1 });
+    logger.info(`${methodName} done. ${processingTime}`, { ...baseParams, processingTime });
     return result;
   };
 }
 
-function wrapMethods(target: object, moduleName: string, exclude: string[]): void {
+function wrapMethods(target: object, injectedLogger: CommonLoggerService | undefined, moduleName: string, exclude: string[]): void {
   for (const key of Object.getOwnPropertyNames(target)) {
     if (key === "constructor" || exclude.includes(key)) continue;
     const descriptor = Object.getOwnPropertyDescriptor(target, key);
     if (!descriptor || typeof descriptor.value !== "function") continue;
     Object.defineProperty(target, key, {
       ...descriptor,
-      value: wrapMethod(moduleName, key, descriptor.value as AnyFn),
+      value: wrapMethod(injectedLogger, moduleName, key, descriptor.value as AnyFn),
     });
   }
 }
@@ -76,10 +72,7 @@ export function UseLogger(options: UseLoggerOptions = {}): (target: ClassTarget)
     const moduleName = options.module ?? target.name;
     const exclude = options.exclude ?? [];
 
-    // Wrap static methods and static arrow function properties
-    wrapMethods(target as object, moduleName, exclude);
-
-    // Wrap prototype instance methods
-    wrapMethods(target.prototype, moduleName, exclude);
+    wrapMethods(target as object, options.logger, moduleName, exclude);
+    wrapMethods(target.prototype, options.logger, moduleName, exclude);
   };
 }

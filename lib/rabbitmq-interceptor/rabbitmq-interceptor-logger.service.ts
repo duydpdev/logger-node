@@ -1,5 +1,7 @@
+import type { Logger as PinoLogger } from "pino";
+
 import { CommonLoggerService } from "../common-logger.service";
-import { calcProcessingTime } from "../utils/helper-functions";
+import { calcProcessingTime, getErrorMessage } from "../utils/helper-functions";
 import type { Rid } from "../utils/service.i";
 
 // ----------------------------------------------
@@ -30,48 +32,38 @@ export interface RabbitMQInterceptorFailLogInput {
 
 export class RabbitMQInterceptorLoggerService {
   private readonly module = "rabbitmq-interceptor";
+  private readonly pino: PinoLogger;
 
-  public constructor(public logger: CommonLoggerService) {}
-
-  private getErrorMessage(err: unknown): string {
-    if (err && typeof err === "object" && "message" in err && typeof err.message === "string") {
-      return err.message;
-    }
-    return "Unknown error";
+  public constructor(public logger: CommonLoggerService) {
+    this.pino = logger.child({ module: this.module });
   }
 
   public request({ rid, queue, eventName, payload }: RabbitMQInterceptorRequestLogInput) {
-    const message = `Receive enter. ${eventName} from ${queue}`;
     const params = {
-      module: this.module,
       rid,
       type: "Receive enter",
       queue,
       eventName,
-      payload: this.logger.cutOffString(this.logger.stringifyForLog(payload)),
+      payload,
     };
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Receive enter. ${eventName} from ${queue}`);
   }
 
   public response({ rid, queue, eventName, startTime, endTime }: RabbitMQInterceptorResponseLogInput) {
     const processingTime = calcProcessingTime(startTime, endTime);
-    const message = `Receive exit. ${eventName} from ${queue} ${processingTime}`;
     const params = {
-      module: this.module,
       rid,
       type: "Receive exit",
       queue,
       eventName,
       processingTime,
     };
-    this.logger.info(message, params, { functionDepth: 1 });
+    this.pino.info(params, `Receive exit. ${eventName} from ${queue} ${processingTime}`);
   }
 
   public fail({ rid, queue, eventName, startTime, endTime, err = {} }: RabbitMQInterceptorFailLogInput) {
     const processingTime = calcProcessingTime(startTime, endTime);
-    const message = `Receive exit. ${eventName} from ${queue} ${processingTime}. Error: ${this.getErrorMessage(err)}`;
     const params = {
-      module: this.module,
       rid,
       type: "Receive exit",
       queue,
@@ -79,6 +71,6 @@ export class RabbitMQInterceptorLoggerService {
       processingTime,
       err,
     };
-    this.logger.warn(message, params, { functionDepth: 1 });
+    this.pino.warn(params, `Receive exit. ${eventName} from ${queue} ${processingTime}. Error: ${getErrorMessage(err)}`);
   }
 }
